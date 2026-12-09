@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Everything the main window may do: Inkveil's own commands, and listening for its own events (file drops). No filesystem, dialog, shell, clipboard-read or HTTP permissions: file access and dialogs happen in Rust commands only.",
+  "description": "Everything the main window may do: Inkveil's own commands, and listening for its own events (file drops), and setting the window's light or dark theme. No filesystem, dialog, shell, clipboard-read or HTTP permissions: file access and dialogs happen in Rust commands only.",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "core:window:allow-set-theme",
     "allow-app-info",
     "allow-pick-file",
     "allow-pick-save",
