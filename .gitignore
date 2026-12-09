@@ -1,0 +1,29 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Tauri
+/app/src-tauri/target/
+/app/src-tauri/gen/schemas/
+
+# Frontend
+/app/node_modules/
+/app/dist/
+
+# Never commit test outputs or decrypted documents
+*.veiled.docx
+*.sealed
+!/testdata/**/*.sealed
+!/testdata/**/*.veiled.docx
+~$*.docx
+
+# Keys created while testing locally
+*.age-identity
+*.agekey
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
