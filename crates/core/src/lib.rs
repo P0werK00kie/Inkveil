@@ -1,7 +1,8 @@
 //! Core logic for Inkveil: no UI, no network, fully unit-tested.
 //!
-//! Layout (filled in by later phases):
-//! - [`seal`]: format-agnostic encryption of whole files with `age`.
+//! Layout:
+//! - [`seal`]: format-agnostic encryption of whole files with `age`, key
+//!   files, and the unseal → edit → reseal session.
 //! - [`veil`]: per-format "AI friction" transforms. Each document format
 //!   (currently only `.docx`) is its own module behind a common interface.
 //! - [`branding`]: the product name and file-naming conventions, kept in one
