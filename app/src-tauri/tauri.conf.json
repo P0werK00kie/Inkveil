@@ -14,10 +14,10 @@
     "windows": [
       {
         "title": "Inkveil",
-        "width": 900,
-        "height": 640,
-        "minWidth": 640,
-        "minHeight": 480
+        "width": 1040,
+        "height": 780,
+        "minWidth": 420,
+        "minHeight": 520
       }
     ],
     "security": {
@@ -35,7 +35,9 @@
         "worker-src": "'none'"
       },
       "freezePrototype": true,
-      "capabilities": ["default"]
+      "capabilities": [
+        "default"
+      ]
     }
   },
   "bundle": {

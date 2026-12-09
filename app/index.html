@@ -1,198 +1,292 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Inkveil</title>
   </head>
   <body>
+    <!-- Icons: drawn once, used with <svg><use href="#i-name"/></svg>. -->
+    <svg class="sprite" aria-hidden="true">
+      <defs>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /></symbol>
+        <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /><path d="m9 12 2 2 4-4" /></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></symbol>
+        <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.8-1.2" /></symbol>
+        <symbol id="i-veil" viewBox="0 0 24 24"><path d="M3 3l18 18" /><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.9 5.1A10 10 0 0 1 12 5c7 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.5 2 12 2 12s3 7 10 7a9.8 9.8 0 0 0 5.4-1.6" /></symbol>
+        <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z" /><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z" /></symbol>
+        <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5" /><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" /></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M17 8l-5-5-5 5" /><path d="M12 3v12" /></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 8v4M12 16h.01" /></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></symbol>
+      </defs>
+    </svg>
+
     <div class="layout">
       <nav class="sidebar" aria-label="Sections">
         <div class="brand">
-          <span id="app-name">Inkveil</span>
-          <span class="version" id="version"></span>
+          <div class="brand-mark"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-shield" /></svg></div>
+          <div class="brand-text">
+            <strong id="app-name">Inkveil</strong>
+            <span id="version"></span>
+          </div>
         </div>
-        <button class="tab" data-tab="open" aria-current="page">Open</button>
-        <button class="tab" data-tab="seal">Seal</button>
-        <button class="tab" data-tab="veil">Veil</button>
-        <button class="tab" data-tab="keys">Keys</button>
-        <p class="offline">Works offline. Nothing leaves this computer.</p>
+        <button class="nav" data-tab="home" aria-current="page">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-file" /></svg>
+          Files
+        </button>
+        <button class="nav" data-tab="keys">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-key" /></svg>
+          Keys
+        </button>
+        <div class="sidebar-foot">
+          <div class="theme-toggle" role="group" aria-label="Theme">
+            <button type="button" data-theme-choice="light" aria-pressed="false" title="Light mode">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sun" /></svg><span>Light</span>
+            </button>
+            <button type="button" data-theme-choice="dark" aria-pressed="true" title="Dark mode">
+              <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-moon" /></svg><span>Dark</span>
+            </button>
+          </div>
+          <p class="offline">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-shield-check" /></svg>
+            Works offline. Nothing leaves this computer.
+          </p>
+        </div>
       </nav>
 
       <main>
-        <!-- Open: view, edit or unseal a sealed file -->
-        <section id="tab-open" class="panel">
-          <h1>Open a sealed file</h1>
-          <p class="lead">Read, edit or decrypt a <code>.sealed</code> file. You can also open a plain .docx to read it.</p>
-          <details class="limits" open>
-            <summary>What this protects against</summary>
-            <div class="limits-cols">
-              <div>
-                <h3>Protects</h3>
-                <ul>
-              <li>Reading here keeps the decrypted text in memory instead of writing it to disk.</li>
-              <li>Editing uses a private temporary copy that is wiped and resealed when you finish.</li>
-                </ul>
-              </div>
-              <div>
-                <h3>Does not protect</h3>
-                <ul>
-              <li>The viewer blocks selecting and copying, but cannot stop screenshots, screen recording or photos of the screen.</li>
-              <li>A decrypted copy you save is an ordinary, unprotected file.</li>
-              <li>Wiping the temporary copy is best effort: backups, snapshots or Word's own recovery files may keep copies.</li>
-                </ul>
-              </div>
-            </div>
-          </details>
-          <div class="file-row">
-            <button id="open-pick">Choose file…</button>
-            <span class="file-name" id="open-file">or drop a file on this window</span>
-          </div>
-          <div id="open-unlock" hidden></div>
-          <div class="actions" id="open-actions" hidden>
-            <button id="open-view" class="primary">Read</button>
-            <button id="open-edit">Edit…</button>
-            <button id="open-unseal">Save decrypted copy…</button>
-          </div>
-          <div id="open-reseal" hidden>
-            <h2>Who can open it after editing?</h2>
-            <p class="hint">age does not record who a file is sealed to. Choose the same recipients as before, including yourself.</p>
-            <div id="open-reseal-list"></div>
-            <div class="actions">
-              <button id="open-edit-go" class="primary">Start editing</button>
-              <button id="open-edit-cancel">Cancel</button>
-            </div>
-          </div>
-          <div id="open-editing" hidden>
-            <h2>Editing</h2>
-            <p>The document is open in your word processor. Save it, close it, then come back here.</p>
-            <p class="hint" id="open-editing-status"></p>
-            <div class="actions">
-              <button id="open-edit-done" class="primary">Done: reseal</button>
-              <button id="open-edit-discard" class="danger">Discard changes</button>
-            </div>
-          </div>
-          <div id="viewer" class="viewer" hidden></div>
-        </section>
+        <!-- Files: the step-by-step flow -->
+        <section id="tab-home" class="content">
+          <h1>Protect or open a document</h1>
+          <p class="lead">Follow the steps. Your file is never uploaded anywhere.</p>
 
-        <!-- Seal -->
-        <section id="tab-seal" class="panel" hidden>
-          <h1>Seal</h1>
-          <p class="lead">Encrypt a file so only people with the passphrase or a matching key can open it. The original is not changed.</p>
-          <details class="limits" open>
-            <summary>What this protects against</summary>
-            <div class="limits-cols">
+          <ol class="flow">
+            <!-- Step 1 -->
+            <li class="step current" id="step-1">
+              <div class="marker"><span class="num">1</span><svg class="tick" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check" /></svg></div>
               <div>
-                <h3>Protects</h3>
-                <ul>
-              <li>Anyone who gets the sealed file without the passphrase or a key: people, cloud drives, email scanners and AI tools.</li>
-              <li>Changes to the sealed file: tampering is detected when it is opened.</li>
-                </ul>
+                <div class="step-title">
+                  <h2>Choose a file</h2>
+                  <button class="link" id="change-file" hidden>Choose a different file</button>
+                </div>
+                <div class="step-body">
+                  <button class="dropzone" id="dropzone">
+                    <div class="icon"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-upload" /></svg></div>
+                    <strong>Drop a file here, or click to browse</strong>
+                    <span>A Word document (.docx) to protect, or a .sealed file to open</span>
+                  </button>
+                  <div class="card file-card" id="file-card" hidden>
+                    <div class="icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use id="file-icon" href="#i-file" /></svg></div>
+                    <div class="meta">
+                      <div class="name" id="file-name"></div>
+                      <div class="badges" id="file-badges"></div>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div>
-                <h3>Does not protect</h3>
-                <ul>
-              <li>Anyone who can open it can read, copy, screenshot or forward the contents.</li>
-              <li>A short or guessable passphrase can be guessed.</li>
-              <li>It does not hide that the file exists, its name or roughly its size.</li>
-              <li>The original unsealed file stays as it was: delete it yourself if you no longer need it.</li>
-                </ul>
-              </div>
-            </div>
-          </details>
-          <div class="file-row">
-            <button id="seal-pick">Choose file…</button>
-            <span class="file-name" id="seal-file">or drop a file on this window</span>
-          </div>
-          <fieldset>
-            <legend>Seal with</legend>
-            <label><input type="radio" name="seal-mode" value="keys" checked /> Keys (recipients)</label>
-            <label><input type="radio" name="seal-mode" value="passphrase" /> A passphrase</label>
-          </fieldset>
-          <div id="seal-keys">
-            <div id="seal-recipients"></div>
-            <p class="hint">Add recipients files on the Keys tab.</p>
-          </div>
-          <div id="seal-pass" hidden>
-            <label>Passphrase <input type="password" id="seal-pass1" autocomplete="off" /></label>
-            <label>Again <input type="password" id="seal-pass2" autocomplete="off" /></label>
-            <p class="hint">Use a long passphrase. If you forget it, the file cannot be recovered.</p>
-          </div>
-          <label class="check"><input type="checkbox" id="seal-armor" /> Text format (for pasting into email)</label>
-          <div class="actions"><button id="seal-go" class="primary" disabled>Seal…</button></div>
-        </section>
+            </li>
 
-        <!-- Veil -->
-        <section id="tab-veil" class="panel" hidden>
-          <h1>Veil</h1>
-          <p class="lead">Make a copy that looks normal in Word but reads as gibberish to most text extractors and AI tools. This is friction, not encryption.</p>
-          <details class="limits" open>
-            <summary>What this protects against</summary>
-            <div class="limits-cols">
+            <!-- Step 2 -->
+            <li class="step locked" id="step-2">
+              <div class="marker"><span class="num">2</span><svg class="tick" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check" /></svg></div>
               <div>
-                <h3>Protects</h3>
-                <ul>
-              <li>Tools that read the file's text directly, such as many AI assistants, search indexers and copy-paste, see gibberish.</li>
-                </ul>
+                <div class="step-title"><h2>What do you want to do?</h2></div>
+                <div class="step-body">
+                  <div class="choices">
+                    <button class="choice" data-action="seal" aria-pressed="false">
+                      <div class="icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lock" /></svg></div>
+                      <span class="tag">Strong protection</span>
+                      <strong>Seal</strong>
+                      <span>Encrypt it. Only people with the passphrase or a key can open it.</span>
+                    </button>
+                    <button class="choice" data-action="veil" aria-pressed="false">
+                      <div class="icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-veil" /></svg></div>
+                      <span class="tag">AI friction</span>
+                      <strong>Veil</strong>
+                      <span>Make a copy that reads normally in Word but is gibberish to most AI tools.</span>
+                    </button>
+                    <button class="choice" data-action="read" aria-pressed="false">
+                      <div class="icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-book" /></svg></div>
+                      <span class="tag">Read-only</span>
+                      <strong>Read</strong>
+                      <span>See the text here, without saving a decrypted copy.</span>
+                    </button>
+                    <button class="choice" data-action="edit" aria-pressed="false">
+                      <div class="icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pencil" /></svg></div>
+                      <span class="tag">Stays sealed</span>
+                      <strong>Edit in Word</strong>
+                      <span>Open it in Word, then seal it again when you are done.</span>
+                    </button>
+                    <button class="choice" data-action="decrypt" aria-pressed="false">
+                      <div class="icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#i-unlock" /></svg></div>
+                      <span class="tag">Unprotected copy</span>
+                      <strong>Decrypt</strong>
+                      <span>Save an ordinary, unprotected copy of the document.</span>
+                    </button>
+                  </div>
+                </div>
               </div>
+            </li>
+
+            <!-- Step 3 -->
+            <li class="step locked" id="step-3">
+              <div class="marker"><span class="num">3</span><svg class="tick" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check" /></svg></div>
               <div>
-                <h3>Does not protect</h3>
-                <ul>
-              <li>OCR, screenshots or printing: the page looks normal, so its picture can be read.</li>
-              <li>Someone who reverses the font embedded in the copy can recover the text.</li>
-              <li>Equations, charts, images, alt text and some fields are left readable.</li>
-              <li>Use Seal when the content must stay secret.</li>
-                </ul>
+                <div class="step-title"><h2 id="step-3-title">Settings</h2></div>
+                <div class="step-body">
+                  <div class="card">
+                    <!-- Seal -->
+                    <div id="opt-seal" hidden>
+                      <div class="segmented" role="group" aria-label="Seal with">
+                        <button type="button" data-seal-mode="keys" aria-pressed="true">People's keys</button>
+                        <button type="button" data-seal-mode="passphrase" aria-pressed="false">A passphrase</button>
+                      </div>
+                      <div id="seal-keys">
+                        <p class="hint">Who should be able to open it? Choose a recipients file (a list of public keys).</p>
+                        <div class="checklist" id="seal-recipients"></div>
+                        <button class="link" data-goto-keys>Manage keys and recipients</button>
+                      </div>
+                      <div id="seal-pass" hidden>
+                        <label class="field"><span>Passphrase</span><input type="password" id="seal-pass1" autocomplete="off" /></label>
+                        <label class="field"><span>Type it again</span><input type="password" id="seal-pass2" autocomplete="off" /></label>
+                        <p class="hint">Use a long passphrase. If you forget it, the file cannot be recovered.</p>
+                      </div>
+                      <label class="check"><input type="checkbox" id="seal-armor" /> <span>Text format, for pasting into an email</span></label>
+                    </div>
+
+                    <!-- Veil -->
+                    <div id="opt-veil" hidden>
+                      <label class="field"><span>Font</span>
+                        <select id="veil-font">
+                          <option value="auto">Match the document</option>
+                          <option value="sans">Sans serif</option>
+                          <option value="serif">Serif</option>
+                        </select>
+                      </label>
+                      <label class="check"><input type="checkbox" id="veil-noise" /> <span>Add invisible zero-width characters</span></label>
+                      <label class="check"><input type="checkbox" id="veil-notice" /> <span>Add a visible "not licensed for AI processing" notice to the footer</span></label>
+                      <label class="check"><input type="checkbox" id="veil-meta" /> <span>Keep document properties (author, title…)</span></label>
+                      <label class="check"><input type="checkbox" id="veil-shuffle" /> <span>Compatibility mode: shuffle the document's own letters (for viewers that show boxes instead of text; cannot be veiled again later)</span></label>
+                    </div>
+
+                    <!-- Unlock a sealed file (read, edit, decrypt) -->
+                    <div id="opt-unlock" hidden>
+                      <div id="unlock-pass" hidden>
+                        <label class="field"><span>Passphrase</span><input type="password" id="open-pass" autocomplete="off" /></label>
+                      </div>
+                      <div id="unlock-keys" hidden>
+                        <p class="hint">This file is sealed to keys. Open it with:</p>
+                        <div class="checklist" id="unlock-key-list"></div>
+                        <button class="link" id="unlock-add-key">Add a key file…</button>
+                      </div>
+                    </div>
+
+                    <!-- Who can open it after editing (edit, key-sealed files) -->
+                    <div id="opt-reseal" hidden>
+                      <h3>Who can open it after editing?</h3>
+                      <p class="hint">age does not record who a file is sealed to. Choose the same recipients as before, including yourself.</p>
+                      <div class="checklist" id="reseal-list"></div>
+                    </div>
+
+                    <div class="actions">
+                      <button class="primary" id="go">Continue</button>
+                    </div>
+
+                    <div class="limits" id="limits"></div>
+                  </div>
+                </div>
               </div>
-            </div>
-          </details>
-          <div class="file-row">
-            <button id="veil-pick">Choose .docx…</button>
-            <span class="file-name" id="veil-file">or drop a file on this window</span>
-          </div>
-          <fieldset>
-            <legend>Options</legend>
-            <label>Font
-              <select id="veil-font">
-                <option value="auto">Match the document</option>
-                <option value="sans">Sans serif</option>
-                <option value="serif">Serif</option>
-              </select>
-            </label>
-            <label class="check"><input type="checkbox" id="veil-shuffle" /> Compatibility mode: shuffle the document's own letters (for viewers that show boxes instead of text; cannot be veiled again later)</label>
-            <label class="check"><input type="checkbox" id="veil-noise" /> Add invisible zero-width characters</label>
-            <label class="check"><input type="checkbox" id="veil-notice" /> Add a visible "not licensed for AI processing" notice to the footer</label>
-            <label class="check"><input type="checkbox" id="veil-meta" /> Keep document properties (author, title…)</label>
-          </fieldset>
-          <div class="actions"><button id="veil-go" class="primary" disabled>Veil…</button></div>
-          <div id="veil-report" hidden></div>
+            </li>
+
+            <!-- Step 4 -->
+            <li class="step locked" id="step-4">
+              <div class="marker"><span class="num">4</span><svg class="tick" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check" /></svg></div>
+              <div>
+                <div class="step-title"><h2 id="step-4-title">Done</h2></div>
+                <div class="step-body">
+                  <!-- Finished: a saved file -->
+                  <div class="card" id="result" hidden>
+                    <div class="result">
+                      <div class="icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><use href="#i-check" /></svg></div>
+                      <div>
+                        <strong id="result-title"></strong>
+                        <div id="result-details"></div>
+                        <div class="actions">
+                          <button id="result-reveal">Show in folder</button>
+                          <button class="ghost" data-start-over>Start over</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Editing in Word -->
+                  <div class="card" id="editing" hidden>
+                    <strong>The document is open in your word processor.</strong>
+                    <p class="hint">Make your changes, save, and close it. Then come back and click Done.</p>
+                    <div class="status-line"><span class="dot live" id="editing-dot"></span><span id="editing-status">Waiting…</span></div>
+                    <div class="actions">
+                      <button class="primary" id="edit-done">Done: seal it again</button>
+                      <button class="danger" id="edit-discard">Discard changes</button>
+                    </div>
+                  </div>
+
+                  <!-- Reading -->
+                  <div id="viewer" class="viewer" hidden></div>
+                  <div class="actions" id="viewer-actions" hidden>
+                    <button class="ghost" data-start-over>Start over</button>
+                  </div>
+                </div>
+              </div>
+            </li>
+          </ol>
         </section>
 
         <!-- Keys -->
-        <section id="tab-keys" class="panel" hidden>
+        <section id="tab-keys" class="content" hidden>
           <h1>Keys</h1>
-          <h2>Your private keys</h2>
-          <p class="hint">Used to open files sealed to you. Keep them private and backed up.</p>
-          <ul id="keys-list" class="list"></ul>
-          <div class="actions">
-            <button id="keys-new" class="primary">New key…</button>
-            <button id="keys-add">Add existing key file…</button>
-          </div>
-          <h2>Recipients files</h2>
-          <p class="hint">Lists of public keys to seal to: one per line. Include your own public key so you can open what you seal.</p>
-          <ul id="recips-list" class="list"></ul>
-          <div class="actions">
-            <button id="recips-new">New recipients file…</button>
-            <button id="recips-add">Add existing file…</button>
-          </div>
-          <div id="recips-editor" hidden>
-            <label>Public keys, one per line
-              <textarea id="recips-text" rows="6" spellcheck="false"></textarea>
-            </label>
-            <div class="actions">
-              <button id="recips-save" class="primary">Save…</button>
-              <button id="recips-cancel">Cancel</button>
+          <p class="lead">Keys let people open files sealed to them, without sharing a passphrase.</p>
+
+          <div class="section">
+            <div class="section-head">
+              <div>
+                <h2>Your private keys</h2>
+                <p class="hint">Open files sealed to you. Keep them private and backed up.</p>
+              </div>
+              <div class="row">
+                <button class="primary" id="keys-new">New key…</button>
+                <button id="keys-add">Add existing…</button>
+              </div>
             </div>
+            <ul id="keys-list" class="list"></ul>
+          </div>
+
+          <div class="section">
+            <div class="section-head">
+              <div>
+                <h2>Recipients files</h2>
+                <p class="hint">Lists of public keys to seal to. Include your own so you can open what you seal.</p>
+              </div>
+              <div class="row">
+                <button id="recips-new">New list…</button>
+                <button id="recips-add">Add existing…</button>
+              </div>
+            </div>
+            <div class="card" id="recips-editor" hidden>
+              <label class="field wide"><span>Public keys, one per line</span>
+                <textarea id="recips-text" rows="6" spellcheck="false"></textarea>
+              </label>
+              <div class="actions">
+                <button class="primary" id="recips-save">Save…</button>
+                <button class="ghost" id="recips-cancel">Cancel</button>
+              </div>
+            </div>
+            <ul id="recips-list" class="list"></ul>
           </div>
         </section>
 

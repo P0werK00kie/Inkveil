@@ -1,4 +1,5 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, errorMessage, isApiError } from "./api";
 import type { FileInfo, KeyInfo, SealTo, Settings, Unlock } from "./api";
 import { blockCopy, renderDocument } from "./viewer";
@@ -33,7 +34,7 @@ function basename(path: string): string {
 
 let toastTimer: number | undefined;
 
-/** A status message, optionally with a "Show in folder" button. */
+/** A short status message, optionally with a "Show in folder" button. */
 function toast(message: string, kind: "ok" | "error" = "ok", reveal?: string): void {
   const t = $("toast");
   t.replaceChildren(el("span", message));
@@ -49,26 +50,22 @@ function toast(message: string, kind: "ok" | "error" = "ok", reveal?: string): v
   t.append(close);
   t.hidden = false;
   window.clearTimeout(toastTimer);
-  if (kind === "ok") toastTimer = window.setTimeout(() => (t.hidden = true), 12000);
+  toastTimer = window.setTimeout(() => (t.hidden = true), kind === "ok" ? 8000 : 15000);
 }
 
 function fail(e: unknown): void {
   toast(errorMessage(e), "error");
   // Let the user retype a wrong passphrase from scratch.
   if (isApiError(e) && e.code === "wrong_passphrase") {
-    const p = document.getElementById("open-pass") as HTMLInputElement | null;
-    if (p && !p.hidden) {
-      p.value = "";
-      p.focus();
-    }
+    const p = $<HTMLInputElement>("open-pass");
+    p.value = "";
+    p.focus();
   }
 }
 
-/** Disable a button while `work` runs. */
+/** Disable a button while `work` runs; errors become a toast. */
 async function busy(button: HTMLButtonElement, work: () => Promise<void>): Promise<void> {
-  const label = button.textContent;
   button.disabled = true;
-  button.textContent = "Working…";
   document.body.classList.add("busy");
   try {
     await work();
@@ -76,8 +73,51 @@ async function busy(button: HTMLButtonElement, work: () => Promise<void>): Promi
     fail(e);
   } finally {
     button.disabled = false;
-    button.textContent = label;
     document.body.classList.remove("busy");
+    // Re-apply the locks that depend on an edit being in progress.
+    renderFlow(document.getElementById("step-4")?.classList.contains("current") ?? false);
+  }
+}
+
+function on(id: string, handler: () => Promise<void> | void): void {
+  const b = $<HTMLButtonElement>(id);
+  b.addEventListener("click", () => void busy(b, async () => handler()));
+}
+
+// ----- Theme -----
+
+type Theme = "dark" | "light";
+const THEME_KEY = "inkveil-theme";
+
+function applyTheme(theme: Theme): void {
+  // Switch instantly: no colour transitions while the theme changes.
+  const root = document.documentElement;
+  root.classList.add("theme-switching");
+  root.dataset.theme = theme;
+  window.setTimeout(() => root.classList.remove("theme-switching"), 50);
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.themeChoice === theme));
+  }
+  // Match the title bar and native dialogs. Not available in a plain browser.
+  try {
+    getCurrentWindow()
+      .setTheme(theme)
+      .catch(() => undefined);
+  } catch {
+    // Not running inside the app.
+  }
+}
+
+function initTheme(): void {
+  // Dark by default. Only this preference is kept in the web view's storage.
+  const saved = localStorage.getItem(THEME_KEY);
+  applyTheme(saved === "light" ? "light" : "dark");
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]")) {
+    b.addEventListener("click", () => {
+      const theme: Theme = b.dataset.themeChoice === "light" ? "light" : "dark";
+      localStorage.setItem(THEME_KEY, theme);
+      applyTheme(theme);
+    });
   }
 }
 
@@ -141,25 +181,294 @@ let settings: Settings = { keyFiles: [], recipientFiles: [] };
 async function saveSettings(): Promise<void> {
   await api.settingsSet(settings);
   renderKeys();
-  renderRecipientChoices();
+  renderStep3();
 }
 
-// ----- Tabs -----
+// ----- Pages -----
 
-type Tab = "open" | "seal" | "veil" | "keys";
-let currentTab: Tab = "open";
+type Tab = "home" | "keys";
 
 function selectTab(tab: Tab): void {
-  currentTab = tab;
-  for (const b of document.querySelectorAll<HTMLButtonElement>(".tab")) {
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".nav")) {
     if (b.dataset.tab === tab) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
-  for (const t of ["open", "seal", "veil", "keys"]) show(`tab-${t}`, t === tab);
+  show("tab-home", tab === "home");
+  show("tab-keys", tab === "keys");
   if (tab === "keys") void refreshKeyInfo();
+  window.scrollTo({ top: 0 });
 }
 
-// ----- Choosing secrets -----
+// ----- The flow -----
+
+type Action = "seal" | "veil" | "read" | "edit" | "decrypt";
+
+const ACTIONS_FOR: Record<FileInfo["kind"], Action[]> = {
+  docx: ["seal", "veil", "read"],
+  sealed: ["read", "edit", "decrypt"],
+  other: ["seal"],
+};
+
+interface Limits {
+  yes: string[];
+  no: string[];
+}
+
+const SEAL_LIMITS: Limits = {
+  yes: [
+    "Anyone who gets the sealed file without the passphrase or a key: people, cloud drives, email scanners and AI tools.",
+    "Changes to the sealed file: tampering is detected when it is opened.",
+  ],
+  no: [
+    "Anyone who can open it can read, copy, screenshot or forward the contents.",
+    "A short or guessable passphrase can be guessed.",
+    "It does not hide that the file exists, its name or roughly its size.",
+    "Your original file stays as it was: delete it yourself if you no longer need it.",
+  ],
+};
+
+const OPEN_LIMITS: Limits = {
+  yes: [
+    "Reading here keeps the decrypted text in memory instead of writing it to disk.",
+    "Editing uses a private temporary copy that is wiped and sealed again when you finish.",
+  ],
+  no: [
+    "The viewer blocks selecting and copying, but cannot stop screenshots or photos of the screen.",
+    "A decrypted copy is an ordinary, unprotected file.",
+    "Wiping the temporary copy is best effort: backups or Word's recovery files may keep copies.",
+  ],
+};
+
+const VEIL_LIMITS: Limits = {
+  yes: [
+    "Tools that read the file's text directly, such as many AI assistants, search indexers and copy-paste, see gibberish.",
+  ],
+  no: [
+    "OCR, screenshots or printing: the page looks normal, so its picture can be read.",
+    "Someone who reverses the font embedded in the copy can recover the text.",
+    "Equations, charts, images, alt text and some fields stay readable.",
+    "It is not encryption: use Seal when the content must stay secret.",
+  ],
+};
+
+// Plain-file reading needs no unlocking, so it gets its own wording.
+function step3Spec(a: Action, f: FileInfo): { title: string; go: string; limits: Limits | null } {
+  switch (a) {
+    case "seal":
+      return { title: "Choose who can open it", go: "Seal and save…", limits: SEAL_LIMITS };
+    case "veil":
+      return { title: "Veil options", go: "Veil and save a copy…", limits: VEIL_LIMITS };
+    case "read":
+      return f.kind === "sealed"
+        ? { title: "Unlock it", go: "Show the document", limits: OPEN_LIMITS }
+        : { title: "Ready", go: "Show the document", limits: null };
+    case "edit":
+      return { title: "Unlock it", go: "Open in Word", limits: OPEN_LIMITS };
+    case "decrypt":
+      return { title: "Unlock it", go: "Save decrypted copy…", limits: OPEN_LIMITS };
+  }
+}
+
+let file: FileInfo | null = null;
+let action: Action | null = null;
+let editing = false;
+let sealMode: "keys" | "passphrase" = "keys";
+let sealRecipients: () => string[] = () => [];
+let unlockKeys: () => string[] = () => [];
+let resealRecipients: () => string[] = () => [];
+
+function setStep(n: number, state: "done" | "current" | "locked"): void {
+  const s = $(`step-${n}`);
+  s.classList.toggle("done", state === "done");
+  s.classList.toggle("current", state === "current");
+  s.classList.toggle("locked", state === "locked");
+}
+
+/** Update the step markers and which parts of each step show. */
+function renderFlow(finished = false): void {
+  if (!action) $("step-3-title").textContent = "Settings";
+  if (!finished) $("step-4-title").textContent = "Done";
+  setStep(1, file ? "done" : "current");
+  setStep(2, !file ? "locked" : action ? "done" : "current");
+  setStep(3, !file || !action ? "locked" : finished ? "done" : "current");
+  setStep(4, finished ? "current" : "locked");
+
+  show("dropzone", !file);
+  show("file-card", !!file);
+  show("change-file", !!file && !editing);
+  $<HTMLButtonElement>("dropzone").disabled = editing;
+
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".choice")) {
+    const a = b.dataset.action as Action;
+    b.hidden = !file || !ACTIONS_FOR[file.kind].includes(a);
+    b.setAttribute("aria-pressed", String(a === action));
+    b.disabled = editing;
+  }
+  $<HTMLButtonElement>("go").disabled = editing;
+}
+
+function renderFileCard(): void {
+  if (!file) return;
+  $("file-name").textContent = file.name;
+  $("file-name").title = file.path;
+  const badges = $("file-badges");
+  badges.replaceChildren();
+  $("file-icon").setAttribute("href", file.kind === "sealed" ? "#i-lock" : "#i-file");
+  if (file.kind === "docx") {
+    badges.append(el("span", "Word document", "badge"));
+    if (file.veiledFont) badges.append(el("span", "Already veiled", "badge accent"));
+  } else if (file.kind === "sealed") {
+    badges.append(el("span", "Sealed", "badge accent"));
+    badges.append(
+      el("span", file.sealKind === "passphrase" ? "Opens with a passphrase" : "Opens with a key", "badge"),
+    );
+  } else {
+    badges.append(el("span", "Not a Word document: it can still be sealed", "badge"));
+  }
+}
+
+/**
+ * Checkbox list of paths; returns a getter for the checked ones. Choices the
+ * user already made survive a re-render.
+ */
+function checklist(target: HTMLElement, paths: string[], empty: string, checkedByDefault: boolean): () => string[] {
+  const hadBoxes = target.querySelector("input") !== null;
+  const before = new Set(
+    [...target.querySelectorAll<HTMLInputElement>("input:checked")].map((b) => b.value),
+  );
+  target.replaceChildren();
+  if (paths.length === 0) {
+    target.append(el("p", empty, "hint"));
+    return () => [];
+  }
+  const boxes: HTMLInputElement[] = [];
+  for (const p of paths) {
+    const label = el("label", undefined, "check");
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = hadBoxes ? before.has(p) : checkedByDefault;
+    box.value = p;
+    boxes.push(box);
+    label.append(box, el("span", basename(p)));
+    label.title = p;
+    target.append(label);
+  }
+  return () => boxes.filter((b) => b.checked).map((b) => b.value);
+}
+
+function renderLimits(limits: Limits | null): void {
+  const box = $("limits");
+  box.replaceChildren();
+  box.hidden = !limits;
+  if (!limits) return;
+  for (const [cls, title, items] of [
+    ["yes", "Protects against", limits.yes],
+    ["no", "Does not protect against", limits.no],
+  ] as const) {
+    const col = el("div", undefined, cls);
+    col.append(el("h4", title));
+    const ul = el("ul");
+    for (const i of items) ul.append(el("li", i));
+    col.append(ul);
+    box.append(col);
+  }
+}
+
+function renderStep3(): void {
+  if (!file || !action) return;
+  const spec = step3Spec(action, file);
+  $("step-3-title").textContent = spec.title;
+  $("go").textContent = spec.go;
+  renderLimits(spec.limits);
+
+  const needsUnlock = file.kind === "sealed" && action !== "seal" && action !== "veil";
+  show("opt-seal", action === "seal");
+  show("opt-veil", action === "veil");
+  show("opt-unlock", needsUnlock);
+  show("opt-reseal", action === "edit" && file.sealKind === "keys");
+
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-seal-mode]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.sealMode === sealMode));
+  }
+  show("seal-keys", sealMode === "keys");
+  show("seal-pass", sealMode === "passphrase");
+  sealRecipients = checklist(
+    $("seal-recipients"),
+    settings.recipientFiles,
+    "No recipients files yet. Add one on the Keys page, or use a passphrase.",
+    settings.recipientFiles.length === 1,
+  );
+
+  show("unlock-pass", needsUnlock && file.sealKind === "passphrase");
+  show("unlock-keys", needsUnlock && file.sealKind === "keys");
+  unlockKeys = checklist($("unlock-key-list"), settings.keyFiles, "No key files yet.", true);
+  resealRecipients = checklist(
+    $("reseal-list"),
+    settings.recipientFiles,
+    "No recipients files yet. Make one on the Keys page.",
+    settings.recipientFiles.length === 1,
+  );
+}
+
+function resetResults(): void {
+  show("result", false);
+  show("editing", false);
+  show("viewer", false);
+  show("viewer-actions", false);
+}
+
+async function chooseFile(path: string): Promise<void> {
+  if (editing) return;
+  const info = await api.fileInfo(path);
+  file = info;
+  // Only one thing to do with it: choose it for the user.
+  action = ACTIONS_FOR[info.kind].length === 1 ? (ACTIONS_FOR[info.kind][0] ?? null) : null;
+  clearSecrets();
+  resetResults();
+  renderFileCard();
+  renderFlow();
+  renderStep3();
+  selectTab("home");
+}
+
+function chooseAction(a: Action): void {
+  if (editing || !file) return;
+  action = a;
+  resetResults();
+  renderFlow();
+  renderStep3();
+  $("step-3").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  if (file.kind === "sealed" && file.sealKind === "passphrase" && a !== "seal" && a !== "veil") {
+    $("open-pass").focus();
+  }
+}
+
+function startOver(): void {
+  if (editing) return;
+  file = null;
+  action = null;
+  clearSecrets();
+  resetResults();
+  renderFlow();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function clearSecrets(): void {
+  for (const id of ["open-pass", "seal-pass1", "seal-pass2"]) $<HTMLInputElement>(id).value = "";
+}
+
+/** Show the final step with what happened. */
+function finish(title: string, details: string[], reveal: string | null): void {
+  renderFlow(true);
+  $("step-4-title").textContent = "Done";
+  $("result-title").textContent = title;
+  $("result-details").replaceChildren(...details.map((d) => el("p", d, "hint")));
+  const r = $<HTMLButtonElement>("result-reveal");
+  r.hidden = !reveal;
+  r.onclick = reveal ? () => void api.revealInFolder(reveal) : null;
+  show("result", true);
+  $("step-4").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
 
 /**
  * Run an operation that needs to unlock a sealed file, asking for the
@@ -170,7 +479,11 @@ async function withUnlock<T>(unlock: Unlock, op: (u: Unlock) => Promise<T>): Pro
     try {
       return await op(unlock);
     } catch (e) {
-      if (isApiError(e) && (e.code === "key_passphrase_needed" || e.code === "wrong_key_passphrase") && e.path) {
+      if (
+        isApiError(e) &&
+        (e.code === "key_passphrase_needed" || e.code === "wrong_key_passphrase") &&
+        e.path
+      ) {
         const label =
           e.code === "wrong_key_passphrase"
             ? `Wrong passphrase. Try again for ${basename(e.path)}:`
@@ -187,84 +500,9 @@ async function withUnlock<T>(unlock: Unlock, op: (u: Unlock) => Promise<T>): Pro
   return null;
 }
 
-/** Checkbox list of paths; returns a getter for the checked ones. */
-function checklist(target: HTMLElement, paths: string[], empty: string, checkedByDefault = true): () => string[] {
-  target.replaceChildren();
-  if (paths.length === 0) {
-    target.append(el("p", empty, "hint"));
-    return () => [];
-  }
-  const boxes: HTMLInputElement[] = [];
-  for (const p of paths) {
-    const label = el("label", undefined, "check");
-    const box = el("input");
-    box.type = "checkbox";
-    box.checked = checkedByDefault;
-    box.value = p;
-    boxes.push(box);
-    label.append(box, ` ${basename(p)}`);
-    label.title = p;
-    target.append(label);
-  }
-  return () => boxes.filter((b) => b.checked).map((b) => b.value);
-}
-
-// ----- Open tab -----
-
-let openFile: FileInfo | null = null;
-let openKeys: () => string[] = () => [];
-let openResealRecipients: () => string[] = () => [];
-let editPoll: number | undefined;
-
-async function chooseOpenFile(path: string): Promise<void> {
-  const info = await api.fileInfo(path);
-  if (info.kind === "other") {
-    toast(`${info.name} is not a sealed file or a Word document.`, "error");
-    return;
-  }
-  openFile = info;
-  $("open-file").textContent = info.name;
-  show("viewer", false);
-  show("open-reseal", false);
-  renderUnlock();
-  show("open-actions", true);
-  show("open-edit", info.kind === "sealed");
-  show("open-unseal", info.kind === "sealed");
-}
-
-function renderUnlock(): void {
-  const box = $("open-unlock");
-  box.replaceChildren();
-  if (!openFile || openFile.kind !== "sealed") {
-    box.hidden = true;
-    return;
-  }
-  box.hidden = false;
-  if (openFile.sealKind === "passphrase") {
-    const label = el("label", "Passphrase ");
-    const input = el("input");
-    input.type = "password";
-    input.id = "open-pass";
-    input.autocomplete = "off";
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") $<HTMLButtonElement>("open-view").click();
-    });
-    label.append(input);
-    box.append(label);
-  } else {
-    box.append(el("p", "Sealed to keys. Open it with:"));
-    const list = el("div");
-    box.append(list);
-    openKeys = checklist(list, settings.keyFiles, "No key files yet: add one.");
-    const add = el("button", "Add key file…");
-    add.addEventListener("click", () => void addKeyFile().then(renderUnlock));
-    box.append(add);
-  }
-}
-
 function currentUnlock(): Unlock | null {
-  if (!openFile || openFile.kind !== "sealed") return { keyFiles: [] };
-  if (openFile.sealKind === "passphrase") {
+  if (!file || file.kind !== "sealed") return { keyFiles: [] };
+  if (file.sealKind === "passphrase") {
     const p = $<HTMLInputElement>("open-pass").value;
     if (p === "") {
       toast("Enter the passphrase.", "error");
@@ -273,175 +511,34 @@ function currentUnlock(): Unlock | null {
     }
     return { passphrase: p, keyFiles: [] };
   }
-  const keys = openKeys();
+  const keys = unlockKeys();
   if (keys.length === 0) {
-    toast("Choose your key file.", "error");
+    toast("Choose your key file, or add one.", "error");
     return null;
   }
   return { keyFiles: keys.map((path) => ({ path })) };
 }
 
-function clearPassphraseField(): void {
-  const p = document.getElementById("open-pass") as HTMLInputElement | null;
-  if (p) p.value = "";
-}
-
-async function openView(): Promise<void> {
-  if (!openFile) return;
-  const unlock = currentUnlock();
-  if (!unlock) return;
-  const file = openFile;
-  const doc = await withUnlock(unlock, (u) => api.viewFile(file.path, u));
-  if (!doc) return;
-  const viewer = $("viewer");
-  renderDocument(viewer, doc, file.name);
-  viewer.hidden = false;
-  viewer.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-async function openUnseal(): Promise<void> {
-  if (!openFile?.defaultUnsealOutput) return;
-  const unlock = currentUnlock();
-  if (!unlock) return;
-  const file = openFile;
-  const out = await api.pickSave(file.defaultUnsealOutput ?? "", "Save decrypted copy");
-  if (!out) return;
-  const done = await withUnlock(unlock, (u) => api.unsealFile(file.path, out, u, true));
-  if (done) toast(`Saved a decrypted copy: ${basename(done)}. It is not protected; delete it when you are done.`, "ok", done);
-}
-
-function openEdit(): void {
-  if (!openFile) return;
-  if (openFile.sealKind === "passphrase") {
-    void busy($<HTMLButtonElement>("open-edit"), () => startEdit([]));
-    return;
-  }
-  openResealRecipients = checklist(
-    $("open-reseal-list"),
-    settings.recipientFiles,
-    "No recipients files yet: make one on the Keys tab.",
-    settings.recipientFiles.length === 1,
-  );
-  show("open-reseal", true);
-  show("open-actions", false);
-}
-
-async function startEdit(recipientFiles: string[]): Promise<void> {
-  if (!openFile) return;
-  const unlock = currentUnlock();
-  if (!unlock) return;
-  const file = openFile;
-  const to: SealTo = { recipientFiles, recipients: [] };
-  const started = await withUnlock(unlock, (u) => api.editStart(file.path, u, to));
-  clearPassphraseField();
-  if (!started) return;
-  show("open-reseal", false);
-  show("open-actions", false);
-  show("viewer", false);
-  show("open-editing", true);
-  show("open-unlock", false);
-  $<HTMLButtonElement>("open-pick").disabled = true;
-  pollEdit();
-}
-
-function pollEdit(): void {
-  const tick = async () => {
-    try {
-      const s = await api.editStatus();
-      if (!s) return;
-      $("open-editing-status").textContent = s.openElsewhere
-        ? "The document is still open."
-        : s.changed
-          ? "Changes saved. Ready to reseal."
-          : "No changes yet.";
-    } catch {
-      // Ignore: the next tick tries again.
-    }
-  };
-  void tick();
-  window.clearInterval(editPoll);
-  editPoll = window.setInterval(() => void tick(), 2000);
-}
-
-function endEdit(): void {
-  window.clearInterval(editPoll);
-  show("open-editing", false);
-  show("open-actions", true);
-  renderUnlock();
-  $<HTMLButtonElement>("open-pick").disabled = false;
-}
-
-async function finishEdit(): Promise<void> {
-  let result;
-  try {
-    result = await api.editFinish(false);
-  } catch (e) {
-    if (isApiError(e) && e.code === "still_open") {
-      if (!window.confirm(`${e.message}\n\nReseal anyway? Unsaved changes in Word will be lost.`)) return;
-      result = await api.editFinish(true);
-    } else {
-      throw e;
-    }
-  }
-  endEdit();
-  switch (result.outcome) {
-    case "unchanged":
-      toast("No changes, so the sealed file was left as it was. The temporary copy was wiped.");
-      break;
-    case "resealed":
-      toast(`Resealed ${basename(result.path)}. The temporary copy was wiped.`, "ok", result.path);
-      break;
-    case "savedCopy":
-      toast(
-        `${basename(result.original)} changed while you were editing, so your edits were sealed to ${basename(result.path)} instead.`,
-        "error",
-        result.path,
-      );
-      break;
+async function go(): Promise<void> {
+  if (!file || !action) return;
+  switch (action) {
+    case "seal":
+      return doSeal(file);
+    case "veil":
+      return doVeil(file);
+    case "read":
+      return doRead(file);
+    case "edit":
+      return doEdit(file);
+    case "decrypt":
+      return doDecrypt(file);
   }
 }
 
-async function discardEdit(): Promise<void> {
-  if (!window.confirm("Discard your changes? The sealed file stays as it was.")) return;
-  await api.editDiscard();
-  endEdit();
-  toast("Changes discarded. The temporary copy was wiped.");
-}
-
-// ----- Seal tab -----
-
-let sealFile: FileInfo | null = null;
-let sealRecipients: () => string[] = () => [];
-
-async function chooseSealFile(path: string): Promise<void> {
-  const info = await api.fileInfo(path);
-  if (info.kind === "sealed") {
-    toast(`${info.name} is already sealed.`, "error");
-    return;
-  }
-  sealFile = info;
-  $("seal-file").textContent = info.name;
-  $<HTMLButtonElement>("seal-go").disabled = false;
-}
-
-function sealMode(): "keys" | "passphrase" {
-  const checked = document.querySelector<HTMLInputElement>('input[name="seal-mode"]:checked');
-  return checked?.value === "passphrase" ? "passphrase" : "keys";
-}
-
-function renderRecipientChoices(): void {
-  sealRecipients = checklist(
-    $("seal-recipients"),
-    settings.recipientFiles,
-    "No recipients files yet.",
-    settings.recipientFiles.length === 1,
-  );
-}
-
-async function doSeal(): Promise<void> {
-  if (!sealFile?.defaultSealOutput) return;
+async function doSeal(f: FileInfo): Promise<void> {
+  if (!f.defaultSealOutput) return;
   let to: SealTo;
-  if (sealMode() === "passphrase") {
+  if (sealMode === "passphrase") {
     const p1 = $<HTMLInputElement>("seal-pass1");
     const p2 = $<HTMLInputElement>("seal-pass2");
     if (p1.value === "") return toast("Enter a passphrase.", "error");
@@ -454,41 +551,23 @@ async function doSeal(): Promise<void> {
     to = { passphrase: p1.value, recipientFiles: [], recipients: [] };
   } else {
     const files = sealRecipients();
-    if (files.length === 0) return toast("Choose at least one recipients file.", "error");
+    if (files.length === 0) return toast("Choose who can open it: at least one recipients file.", "error");
     to = { recipientFiles: files, recipients: [] };
   }
-  const out = await api.pickSave(sealFile.defaultSealOutput, "Save sealed file");
+  const out = await api.pickSave(f.defaultSealOutput, "Save sealed file");
   if (!out) return;
-  const armor = $<HTMLInputElement>("seal-armor").checked;
-  const done = await api.sealFile(sealFile.path, out, to, armor, true);
-  $<HTMLInputElement>("seal-pass1").value = "";
-  $<HTMLInputElement>("seal-pass2").value = "";
-  toast(`Sealed to ${basename(done)}. The original file was not changed.`, "ok", done);
+  const done = await api.sealFile(f.path, out, to, $<HTMLInputElement>("seal-armor").checked, true);
+  clearSecrets();
+  finish(`Sealed: ${basename(done)}`, ["Your original file was not changed."], done);
 }
 
-// ----- Veil tab -----
-
-let veilFile: FileInfo | null = null;
-
-async function chooseVeilFile(path: string): Promise<void> {
-  const info = await api.fileInfo(path);
-  if (info.kind !== "docx") {
-    toast(`${info.name} is not a Word document.`, "error");
-    return;
-  }
-  veilFile = info;
-  $("veil-file").textContent = info.veiledFont ? `${info.name} (already veiled)` : info.name;
-  $<HTMLButtonElement>("veil-go").disabled = false;
-  show("veil-report", false);
-}
-
-async function doVeil(): Promise<void> {
-  if (!veilFile?.defaultVeilOutput) return;
-  const out = await api.pickSave(veilFile.defaultVeilOutput, "Save veiled copy");
+async function doVeil(f: FileInfo): Promise<void> {
+  if (!f.defaultVeilOutput) return;
+  const out = await api.pickSave(f.defaultVeilOutput, "Save veiled copy");
   if (!out) return;
   const font = $<HTMLSelectElement>("veil-font").value as "auto" | "sans" | "serif";
   const r = await api.veilFile(
-    veilFile.path,
+    f.path,
     out,
     {
       font,
@@ -499,29 +578,142 @@ async function doVeil(): Promise<void> {
     },
     true,
   );
-  const box = $("veil-report");
-  box.replaceChildren(
-    el("p", `Wrote ${basename(r.output)}${r.reveiled ? " (re-veiled with a new cipher)" : ""}.`),
-    el(
-      "p",
-      `${r.charactersVeiled.toLocaleString()} characters veiled with ${r.fontFamily} (based on ${r.baseFont}; ${r.styles.join(", ")}).` +
+  finish(
+    `Veiled copy saved: ${basename(r.output)}`,
+    [
+      `${r.charactersVeiled.toLocaleString()} characters veiled with ${r.fontFamily}.` +
         (r.metadataFieldsCleared ? ` ${r.metadataFieldsCleared} document properties cleared.` : ""),
-      "hint",
-    ),
+      ...r.warnings,
+      "Open the copy in Word to check it before sharing.",
+    ],
+    r.output,
   );
-  for (const w of r.warnings) box.append(el("p", w, "warning"));
-  box.append(
-    el(
-      "p",
-      "Check the copy in Word before sharing it. Veil is friction, not encryption: use Seal for real protection.",
-      "hint",
-    ),
-  );
-  box.hidden = false;
-  toast(`Veiled copy saved: ${basename(r.output)}`, "ok", r.output);
 }
 
-// ----- Keys tab -----
+async function doRead(f: FileInfo): Promise<void> {
+  const unlock = currentUnlock();
+  if (!unlock) return;
+  const doc = await withUnlock(unlock, (u) => api.viewFile(f.path, u));
+  if (!doc) return;
+  renderFlow(true);
+  $("step-4-title").textContent = "Reading";
+  const viewer = $("viewer");
+  renderDocument(viewer, doc, f.name);
+  viewer.hidden = false;
+  show("viewer-actions", true);
+  $("step-4").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function doDecrypt(f: FileInfo): Promise<void> {
+  if (!f.defaultUnsealOutput) return;
+  const unlock = currentUnlock();
+  if (!unlock) return;
+  const out = await api.pickSave(f.defaultUnsealOutput, "Save decrypted copy");
+  if (!out) return;
+  const done = await withUnlock(unlock, (u) => api.unsealFile(f.path, out, u, true));
+  if (!done) return;
+  clearSecrets();
+  finish(
+    `Decrypted copy saved: ${basename(done)}`,
+    ["This copy is not protected. Delete it when you no longer need it."],
+    done,
+  );
+}
+
+let editPoll: number | undefined;
+
+async function doEdit(f: FileInfo): Promise<void> {
+  const unlock = currentUnlock();
+  if (!unlock) return;
+  let to: SealTo = { recipientFiles: [], recipients: [] };
+  if (f.sealKind === "keys") {
+    const files = resealRecipients();
+    if (files.length === 0) return toast("Choose who can open it after editing.", "error");
+    to = { recipientFiles: files, recipients: [] };
+  }
+  const started = await withUnlock(unlock, (u) => api.editStart(f.path, u, to));
+  clearSecrets();
+  if (!started) return;
+  editing = true;
+  renderFlow(true);
+  $("step-4-title").textContent = "Editing";
+  show("editing", true);
+  $("step-4").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  pollEdit();
+}
+
+function pollEdit(): void {
+  const tick = async () => {
+    try {
+      const s = await api.editStatus();
+      if (!s) return;
+      $("editing-dot").className = s.openElsewhere ? "dot live" : s.changed ? "dot ready" : "dot";
+      $("editing-status").textContent = s.openElsewhere
+        ? "The document is still open in Word."
+        : s.changed
+          ? "Changes saved. Ready to seal again."
+          : "Closed with no changes yet.";
+    } catch {
+      // The next tick tries again.
+    }
+  };
+  void tick();
+  window.clearInterval(editPoll);
+  editPoll = window.setInterval(() => void tick(), 2000);
+}
+
+function endEdit(): void {
+  window.clearInterval(editPoll);
+  editing = false;
+  show("editing", false);
+}
+
+async function finishEdit(): Promise<void> {
+  let result;
+  try {
+    result = await api.editFinish(false);
+  } catch (e) {
+    if (isApiError(e) && e.code === "still_open") {
+      if (!window.confirm(`${e.message}\n\nSeal it anyway? Unsaved changes in Word will be lost.`)) return;
+      result = await api.editFinish(true);
+    } else {
+      throw e;
+    }
+  }
+  endEdit();
+  switch (result.outcome) {
+    case "unchanged":
+      finish("No changes", ["The sealed file was left as it was. The temporary copy was wiped."], null);
+      break;
+    case "resealed":
+      finish(`Sealed again: ${basename(result.path)}`, ["The temporary copy was wiped."], result.path);
+      break;
+    case "savedCopy":
+      finish(
+        `Saved your edits as ${basename(result.path)}`,
+        [
+          `${basename(result.original)} changed while you were editing, so it was not overwritten.`,
+          "The temporary copy was wiped.",
+        ],
+        result.path,
+      );
+      break;
+  }
+}
+
+async function discardEdit(): Promise<void> {
+  if (!window.confirm("Discard your changes? The sealed file stays as it was.")) return;
+  await api.editDiscard();
+  endEdit();
+  finish("Changes discarded", ["The sealed file stays as it was. The temporary copy was wiped."], null);
+}
+
+async function pickFile(): Promise<void> {
+  const p = await api.pickFile("any", "Choose a document or sealed file");
+  if (p) await chooseFile(p);
+}
+
+// ----- Keys page -----
 
 const keyInfos = new Map<string, KeyInfo>();
 const recipientCounts = new Map<string, number | null>();
@@ -556,7 +748,9 @@ function removeButton(onRemove: () => void): HTMLButtonElement {
 function renderKeys(): void {
   const list = $("keys-list");
   list.replaceChildren();
-  if (settings.keyFiles.length === 0) list.append(el("li", "No key files yet.", "hint"));
+  if (settings.keyFiles.length === 0) {
+    list.append(el("li", "No keys yet. Make one to receive sealed files from others.", "empty"));
+  }
   for (const path of settings.keyFiles) {
     const li = el("li");
     const head = el("div", undefined, "row");
@@ -564,7 +758,7 @@ function renderKeys(): void {
     name.title = path;
     head.append(name);
     const info = keyInfos.get(path);
-    if (info?.protected) head.append(el("span", "passphrase-protected", "tag"));
+    if (info?.protected) head.append(el("span", "Passphrase-protected", "badge accent"));
     head.append(
       removeButton(() => {
         settings.keyFiles = settings.keyFiles.filter((p) => p !== path);
@@ -596,20 +790,24 @@ function renderKeys(): void {
 
   const rlist = $("recips-list");
   rlist.replaceChildren();
-  if (settings.recipientFiles.length === 0) rlist.append(el("li", "No recipients files yet.", "hint"));
+  if (settings.recipientFiles.length === 0) {
+    rlist.append(
+      el("li", "No recipients files yet. Make a list of the people who should open your files.", "empty"),
+    );
+  }
   for (const path of settings.recipientFiles) {
     const li = el("li");
     const head = el("div", undefined, "row");
     const name = el("strong", basename(path));
     name.title = path;
+    head.append(name);
     const count = recipientCounts.get(path);
+    if (count !== undefined) {
+      head.append(
+        el("span", count === null ? "Could not read" : `${count} public key${count === 1 ? "" : "s"}`, "badge"),
+      );
+    }
     head.append(
-      name,
-      el(
-        "span",
-        count === null ? "could not read" : count === undefined ? "" : `${count} public key${count === 1 ? "" : "s"}`,
-        "tag",
-      ),
       removeButton(() => {
         settings.recipientFiles = settings.recipientFiles.filter((p) => p !== path);
         void saveSettings();
@@ -622,7 +820,7 @@ function renderKeys(): void {
 
 function publicKeyRow(key: string): HTMLElement {
   const row = el("div", undefined, "pubkey");
-  const code = el("code", `${key.slice(0, 24)}…${key.slice(-12)}`);
+  const code = el("code", `${key.slice(0, 28)}…${key.slice(-12)}`);
   code.title = "Your public key. Share it so others can seal files to you.";
   const copy = el("button", "Copy");
   copy.addEventListener("click", async () => {
@@ -651,12 +849,7 @@ function publicKeyRow(key: string): HTMLElement {
 async function addKeyFile(): Promise<void> {
   const path = await api.pickFile("any", "Choose a private key file");
   if (!path) return;
-  try {
-    const info = await api.keyInfo(path);
-    keyInfos.set(path, info);
-  } catch (e) {
-    return fail(e);
-  }
+  keyInfos.set(path, await api.keyInfo(path));
   if (!settings.keyFiles.includes(path)) settings.keyFiles.push(path);
   await saveSettings();
 }
@@ -709,50 +902,36 @@ async function saveRecipientsFile(): Promise<void> {
 
 // ----- Wiring -----
 
-function on(id: string, handler: () => Promise<void> | void): void {
-  const b = $<HTMLButtonElement>(id);
-  b.addEventListener("click", () => void busy(b, async () => handler()));
-}
-
-async function pickInto(kind: "docx" | "sealed" | "any", title: string, then: (p: string) => Promise<void>) {
-  const p = await api.pickFile(kind, title);
-  if (p) await then(p);
-}
-
 function wire(): void {
-  for (const b of document.querySelectorAll<HTMLButtonElement>(".tab")) {
-    b.addEventListener("click", () => selectTab(b.dataset.tab as Tab));
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".nav")) {
+    b.addEventListener("click", () => selectTab(b.dataset.tab === "keys" ? "keys" : "home"));
   }
-  on("open-pick", () => pickInto("any", "Choose a sealed file or document", chooseOpenFile));
-  on("open-view", openView);
-  on("open-unseal", openUnseal);
-  $("open-edit").addEventListener("click", openEdit);
-  on("open-edit-go", () => {
-    const files = openResealRecipients();
-    if (files.length === 0) {
-      toast("Choose who can open the file after editing.", "error");
-      return;
-    }
-    return startEdit(files);
-  });
-  $("open-edit-cancel").addEventListener("click", () => {
-    show("open-reseal", false);
-    show("open-actions", true);
-  });
-  on("open-edit-done", finishEdit);
-  on("open-edit-discard", discardEdit);
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-goto-keys]")) {
+    b.addEventListener("click", () => selectTab("keys"));
+  }
 
-  on("seal-pick", () => pickInto("any", "Choose a file to seal", chooseSealFile));
-  on("seal-go", doSeal);
-  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="seal-mode"]')) {
-    r.addEventListener("change", () => {
-      show("seal-keys", sealMode() === "keys");
-      show("seal-pass", sealMode() === "passphrase");
+  on("dropzone", pickFile);
+  on("change-file", pickFile);
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".choice")) {
+    b.addEventListener("click", () => chooseAction(b.dataset.action as Action));
+  }
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-seal-mode]")) {
+    b.addEventListener("click", () => {
+      sealMode = b.dataset.sealMode === "passphrase" ? "passphrase" : "keys";
+      renderStep3();
+      if (sealMode === "passphrase") $("seal-pass1").focus();
     });
   }
-
-  on("veil-pick", () => pickInto("docx", "Choose a Word document", chooseVeilFile));
-  on("veil-go", doVeil);
+  for (const b of document.querySelectorAll<HTMLButtonElement>("[data-start-over]")) {
+    b.addEventListener("click", startOver);
+  }
+  on("unlock-add-key", addKeyFile);
+  on("go", go);
+  $("open-pass").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $<HTMLButtonElement>("go").click();
+  });
+  on("edit-done", finishEdit);
+  on("edit-discard", discardEdit);
 
   on("keys-new", newKey);
   on("keys-add", addKeyFile);
@@ -763,31 +942,42 @@ function wire(): void {
 
   blockCopy($("viewer"));
 
-  // Dropped files go to the tab that is showing.
-  void getCurrentWebview().onDragDropEvent((event) => {
-    if (event.payload.type !== "drop") return;
-    const path = event.payload.paths[0];
-    if (!path) return;
-    const handler =
-      currentTab === "seal" ? chooseSealFile : currentTab === "veil" ? chooseVeilFile : chooseOpenFile;
-    if (currentTab === "keys") selectTab("open");
-    if ($<HTMLButtonElement>("open-pick").disabled && handler === chooseOpenFile) return;
-    handler(path).catch(fail);
-  });
+  // Drop a file anywhere on the window to start the flow with it.
+  let webview;
+  try {
+    webview = getCurrentWebview();
+  } catch {
+    return; // Not running inside the app.
+  }
+  webview
+    .onDragDropEvent((event) => {
+      const type = event.payload.type;
+      document.body.classList.toggle("dragging", (type === "enter" || type === "over") && !editing);
+      if (type !== "drop") return;
+      const path = event.payload.paths[0];
+      if (!path) return;
+      if (editing) {
+        toast("Finish or discard the document you are editing first.", "error");
+        return;
+      }
+      chooseFile(path).catch(fail);
+    })
+    .catch(() => undefined);
 }
 
 async function start(): Promise<void> {
+  initTheme();
   wire();
+  renderFlow();
   try {
     const info = await api.appInfo();
     document.title = info.name;
     $("app-name").textContent = info.name;
-    $("version").textContent = info.version;
+    $("version").textContent = `Version ${info.version}`;
     settings = await api.settingsGet();
   } catch {
     // Running in a plain browser (vite dev without Tauri): leave the defaults.
   }
-  renderRecipientChoices();
   await refreshKeyInfo();
 }
 
