@@ -1,0 +1,18 @@
+//! Core logic for Inkveil: no UI, no network, fully unit-tested.
+//!
+//! Layout (filled in by later phases):
+//! - [`seal`]: format-agnostic encryption of whole files with `age`.
+//! - [`veil`]: per-format "AI friction" transforms. Each document format
+//!   (currently only `.docx`) is its own module behind a common interface.
+//! - [`branding`]: the product name and file-naming conventions, kept in one
+//!   place so the placeholder name is easy to change.
+
+pub mod branding;
+pub mod error;
+pub mod seal;
+pub mod veil;
+
+pub use error::{Error, Result};
+
+/// The version of this crate, shared by the CLI and GUI.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
