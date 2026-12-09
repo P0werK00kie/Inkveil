@@ -9,7 +9,7 @@ Nothing is ever uploaded. Inkveil makes no network requests: no telemetry, no up
 checks, no remote fonts or scripts.
 
 **Status: early development.** Veil and Seal work from the command line and in the
-desktop app. There are no signed releases yet: build from source (see below).
+desktop app. Releases are not code-signed yet (see [Installing](#installing)).
 
 ## The two modes
 
@@ -123,6 +123,41 @@ You can edit a veiled document in desktop Word and save it. Text you type is
 stored normally, so run `inkveil veil` on the saved file again: it detects the
 earlier veil, keeps the existing substitutions and veils the new text.
 
+## Installing
+
+Download the app or the command-line tool from the
+[Releases](../../releases) page. Each release has a `SHA256SUMS` file: check your
+download against it before opening it.
+
+```bash
+shasum -a 256 -c SHA256SUMS --ignore-missing
+```
+
+On Windows, compare the output of `Get-FileHash .\<file>` in PowerShell with the
+line for that file.
+
+### Opening unsigned builds
+
+Releases are not code-signed yet, so your system will warn you the first time:
+
+- **Windows:** SmartScreen shows "Windows protected your PC". Click **More info**,
+  then **Run anyway**.
+- **macOS:** Gatekeeper says the app cannot be opened or is damaged. Right-click (or
+  Control-click) Inkveil in Finder, choose **Open**, then **Open** again. If that does
+  not work, remove the quarantine flag in Terminal:
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/Inkveil.app
+  ```
+
+  On recent macOS versions you may instead need **System Settings → Privacy &
+  Security → Open Anyway**. The CLI may need the same `xattr` command on the
+  `inkveil` binary.
+- **Linux:** make the AppImage executable (`chmod +x Inkveil_*.AppImage`), or install
+  the `.deb` or `.rpm` with your package manager.
+
+Only do this for files whose checksum matches `SHA256SUMS`.
+
 ## Building from source
 
 You need Rust (stable, see `rust-toolchain.toml`) and, for the GUI, Node.js 20+ and
@@ -173,6 +208,11 @@ More checks that are not part of `cargo test`:
   CI runs it as an optional job.
 - Desktop Word is checked by hand: see
   [docs/manual-word-check.md](docs/manual-word-check.md).
+
+### Releases
+
+Pushing a `v*` tag builds every installer, the CLI binaries and `SHA256SUMS`, and
+attaches them to a draft GitHub Release. See [docs/releasing.md](docs/releasing.md).
 
 ## Project layout
 
