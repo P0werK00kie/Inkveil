@@ -8,7 +8,7 @@ default-members = ["crates/core", "crates/cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.85"
 license = "GPL-3.0-only"
 publish = false
 
@@ -17,6 +17,14 @@ inkveil-core = { path = "crates/core" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 thiserror = "2"
+getrandom = "0.4"
+quick-xml = "0.42"
+read-fonts = "0.47"
+skera = "0.10"
+skrifa = "0.50"
+tempfile = "3"
+write-fonts = { version = "0.56", features = ["read"] }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

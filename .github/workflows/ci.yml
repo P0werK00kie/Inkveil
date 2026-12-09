@@ -68,3 +68,21 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --locked
+
+  # Optional: open every veiled sample in headless LibreOffice and check the
+  # PDF it renders. Not required for merging; Word itself is checked by hand
+  # (docs/manual-word-check.md).
+  libreoffice:
+    name: veiled samples in LibreOffice (optional)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install LibreOffice and poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libreoffice-writer poppler-utils
+      - run: tools/check_libreoffice.sh

@@ -9,6 +9,7 @@
 
 pub mod branding;
 pub mod error;
+mod fsutil;
 pub mod seal;
 pub mod veil;
 

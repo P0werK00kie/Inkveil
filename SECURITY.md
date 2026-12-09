@@ -53,9 +53,10 @@ embedded font, because Word needs it to draw the text.
 | --- | --- |
 | Tools that extract text from the XML (python-docx, indexers, AI assistants, copy-paste) | Yes, they see substituted characters. |
 | OCR, or a vision model reading a screenshot or rendered PDF | No. |
-| Someone who extracts the embedded font and inverts its cmap | No. This is straightforward for a motivated person. |
+| Someone who extracts the embedded font and inverts its cmap | No. This is straightforward for a motivated person. The cipher fonts are built from public Noto fonts and keep their glyph IDs, so matching glyphs against Noto also recovers the mapping. |
 | Frequency analysis of the substituted text | No: each document uses one fixed substitution, so long documents leak statistics. |
 | Document metadata (title, subject, keywords, description) | Cleared by default. |
+| Text Veil leaves as it is: equations, page-number and date field results, alt text, charts, diagrams, embedded objects, custom properties | No. The CLI warns when the document has any of these. |
 
 The mapping is never written anywhere except inside the generated font. Veil does not
 touch the original file.

@@ -14,6 +14,9 @@ pub const SEALED_SUFFIX: &str = ".sealed";
 /// `report.docx` -> `report.veiled.docx`.
 pub const VEILED_INFIX: &str = ".veiled";
 
+/// The optional visible notice added to footers by Veil.
+pub const AI_NOTICE: &str = "This document is not licensed for AI processing or training.";
+
 #[cfg(test)]
 mod tests {
     use super::*;

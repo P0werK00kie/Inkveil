@@ -8,8 +8,9 @@ for making Microsoft Word (`.docx`) documents harder for AI tools to read.
 Nothing is ever uploaded. Inkveil makes no network requests: no telemetry, no update
 checks, no remote fonts or scripts.
 
-**Status: early development (Phase 0, scaffold).** Neither mode works yet. The
-descriptions below say what each mode is designed to do.
+**Status: early development.** Veil works from the command line (Phase 1). Seal and
+the desktop app are not built yet; the Seal description below says what it is
+designed to do.
 
 ## The two modes
 
@@ -45,9 +46,35 @@ codepoints, and an embedded font draws each substitute as the original letter.
   anyone who reverses the embedded font's character mapping, which is possible
   because the font has to be inside the file, and viewers that ignore embedded
   fonts (those show gibberish to people too). It is friction, not encryption.
+- **Left readable on purpose:** equations (Office Math), computed field results such
+  as page numbers and dates, alt text, charts, diagrams, embedded objects and
+  custom document properties. `inkveil veil` lists what it found.
+- **Viewer support:** desktop Word on Windows, and Word for Mac 16.17 or later,
+  draw the text. Word's comments pane ignores embedded fonts, so comments show as
+  boxes there. Word on the web, mobile Word, Google Docs and Apple Pages show
+  gibberish.
 - **Side effects:** the document is re-fonted to the bundled Noto Sans or Noto
-  Serif, so it will look different from the original. The original file is never
-  modified.
+  Serif, so it will look different from the original. Title, subject, keywords,
+  description and the thumbnail are cleared unless you pass `--keep-metadata`. The
+  original file is never modified.
+
+#### Using Veil
+
+```bash
+inkveil veil report.docx            # writes report.veiled.docx
+inkveil veil report.docx --notice   # also adds a footer notice: not licensed for AI processing
+inkveil inspect report.veiled.docx  # is this file veiled, and with which font?
+```
+
+Other options: `--font sans|serif` (default: match the document), `--noise`
+(invisible zero-width characters between letters), `--range E000-EFFF` (which
+Private Use Area block to use), `--shuffle` (substitute letters with other letters
+instead, for software that mishandles the Private Use Area; such files cannot be
+re-veiled), `-o` and `--force`. See `inkveil veil --help`.
+
+You can edit a veiled document in desktop Word and save it. Text you type is
+stored normally, so run `inkveil veil` on the saved file again: it detects the
+earlier veil, keeps the existing substitutions and veils the new text.
 
 ## Building from source
 
@@ -87,6 +114,14 @@ cargo test --workspace
 `--workspace` includes the GUI crate, which needs the frontend built first
 (`npm ci && npm run build` in `app/`).
 
+Two more checks are not part of `cargo test`:
+
+- `tools/check_libreoffice.sh` veils every sample, renders it with headless
+  LibreOffice and checks the PDF (needs LibreOffice and poppler-utils). CI runs it
+  as an optional job.
+- Desktop Word is checked by hand: see
+  [docs/manual-word-check.md](docs/manual-word-check.md).
+
 ## Project layout
 
 ```
@@ -95,6 +130,8 @@ crates/cli    `inkveil` command-line tool (clap)
 app/          Tauri v2 desktop app; vanilla TypeScript + Vite frontend
 fonts/        Bundled OFL fonts and their licenses
 testdata/     Sample .docx files used by the tests
+tools/        Test-data generator and the LibreOffice check
+docs/         Manual test procedures
 ```
 
 The crypto layer is format-agnostic, and each document format has its own Veil
