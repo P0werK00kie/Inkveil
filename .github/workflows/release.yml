@@ -1,0 +1,188 @@
+# Build release artifacts when a version tag (v1.2.3) is pushed, and attach
+# them to a DRAFT GitHub Release. Review the draft, then publish it by hand.
+#
+#   Desktop app:  Windows NSIS .exe and .msi, macOS universal .dmg,
+#                 Linux .AppImage, .deb and .rpm
+#   CLI:          Windows x86_64 .zip, macOS universal .tar.gz,
+#                 Linux x86_64 .tar.gz
+#   SHA256SUMS:   checksums of every file above
+#
+# Builds are NOT code-signed yet. The places where signing would go are
+# marked "SIGNING (not set up yet)" below; see docs/releasing.md.
+#
+# Downloads happen here, in CI only (Rust crates, npm packages, and the
+# AppImage tooling Tauri fetches). The app itself never connects to anything.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  draft:
+    name: Create draft release
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.create.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the version in the source
+        run: tools/check_version.sh "$GITHUB_REF_NAME"
+
+      - name: Create the draft release
+        id: create
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+              --title "Inkveil $GITHUB_REF_NAME" \
+              --notes-file .github/release-notes.md
+          fi
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -1)"
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
+  app:
+    name: App (${{ matrix.name }})
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS universal
+            os: macos-latest
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles dmg
+          - name: Windows x64
+            os: windows-latest
+            rust_targets: ""
+            args: --bundles nsis,msi
+          # Ubuntu 22.04 so the binaries run on older glibc versions too.
+          - name: Linux x64
+            os: ubuntu-22.04
+            rust_targets: ""
+            args: --bundles appimage,deb,rpm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri system dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev patchelf file
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Build and upload
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+          # SIGNING (not set up yet): macOS signing and notarization.
+          # Create these repository secrets, then uncomment:
+          # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}                 # base64 .p12 "Developer ID Application" certificate
+          # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          # APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}       # e.g. "Developer ID Application: Name (TEAMID)"
+          # APPLE_ID: ${{ secrets.APPLE_ID }}                                   # for notarization
+          # APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}                       # app-specific password
+          # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+          # SIGNING (not set up yet): Windows code signing.
+          # Tauri signs with the certificate set in tauri.conf.json
+          # (bundle.windows.certificateThumbprint, or bundle.windows.signCommand
+          # for cloud signing services). Import the certificate in a step
+          # before this one using secrets such as:
+          # WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}             # base64 .pfx
+          # WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        with:
+          projectPath: app
+          releaseId: ${{ needs.draft.outputs.release_id }}
+          args: ${{ matrix.args }}
+          # No auto-updater: Inkveil never checks for updates.
+          includeUpdaterJson: false
+
+  cli:
+    name: CLI (${{ matrix.target }})
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rust_targets: x86_64-pc-windows-msvc
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            rust_targets: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      # SIGNING (not set up yet): the CLI binaries are not signed either. To
+      # sign them, add a step here, before packaging, using the same secrets
+      # as the app job (codesign + notarytool on macOS, signtool on Windows).
+
+      - name: Build and package
+        run: tools/package_cli.sh "${{ matrix.target }}" dist
+
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  checksums:
+    name: SHA256SUMS
+    needs: [app, cli]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checksum every release file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir assets
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --dir assets --skip-existing
+          cd assets
+          rm -f SHA256SUMS
+          sha256sum -- * > ../SHA256SUMS
+          cat ../SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" ../SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --clobber
