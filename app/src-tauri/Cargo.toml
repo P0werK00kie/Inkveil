@@ -1,0 +1,21 @@
+[package]
+name = "inkveil-app"
+description = "Inkveil desktop app (Tauri v2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+inkveil-core.workspace = true
+# No default features beyond what the shell needs. Do not enable features or
+# plugins that make network requests (updater, http, etc.).
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal permissions for the main window. Phase 3 adds dialog and scoped filesystem access only; no HTTP permissions are ever granted.",
+  "windows": ["main"],
+  "permissions": [
+    "core:app:allow-version",
+    "core:event:default",
+    "core:window:default"
+  ]
+}
