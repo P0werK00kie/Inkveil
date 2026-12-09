@@ -43,7 +43,8 @@ people pasting or uploading the file into a chatbot.
 | Forensic recovery of the temporary plaintext used while editing | Best-effort only. Every file in the temporary directory (including the editor's lock and temp files) is overwritten with zeros and deleted, but SSD wear-levelling, filesystem journals, snapshots, backups, swap and the editing app's own autosave/recovery files may keep copies. |
 | A plaintext copy made with `inkveil unseal` | No. It is an ordinary file; delete it yourself. |
 | Theft of a private key file | Only if it was protected with a passphrase (`keygen --protect`). Unprotected key files are plain text, readable by their owner only on macOS and Linux. |
-| Screenshots or screen recording of the read-only viewer | No. The CLI `view` prints plaintext to the terminal, which may keep it in its scrollback. The GUI viewer (Phase 3) will disable selection and copy, which is friction only. |
+| Screenshots or screen recording of the read-only viewer | No. The app's viewer turns off text selection, copying and the context menu, which is friction only. The CLI `view` prints plaintext to the terminal, which may keep it in its scrollback. |
+| Passphrases typed into the desktop app | Partly. They pass through the app's web view as JavaScript strings, which cannot be reliably wiped; the Rust side wipes its copies after use. The app never stores passphrases. |
 
 Sensitive buffers are zeroed after use (`zeroize`), which narrows but does not
 eliminate exposure in memory.
@@ -67,10 +68,23 @@ touch the original file.
 
 ### Offline guarantee
 
-Inkveil makes no network connections. The GUI is built with Tauri v2, granted only the
-permissions it needs (no HTTP permissions), with a strict Content Security Policy and
-all frontend assets bundled. A bug that causes any network access is a security bug;
-please report it.
+Inkveil makes no network connections. The desktop app is built with Tauri v2 and
+all frontend assets are bundled into the binary. Its web view is locked down:
+
+- A strict Content Security Policy: only the app's own scripts and styles, no
+  remote connections, frames, workers or form submissions.
+- Only the app's own commands are allowed, each listed explicitly in
+  `app/src-tauri/capabilities/default.json`, plus listening for its own events.
+  The web view has no filesystem, shell, dialog, clipboard-read or HTTP permissions.
+  File access, the native open and save dialogs, and opening documents in Word
+  all happen in Rust.
+- Document text in the viewer is set as plain text, never parsed as HTML.
+
+The app remembers the paths of key and recipients files you add (in
+`settings.json` in the app's configuration folder). It never stores keys,
+passphrases or document content.
+
+A bug that causes any network access is a security bug; please report it.
 
 ### Out of scope
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-recipients-file"
+description = "Enables the save_recipients_file command without any pre-configured scope."
+commands.allow = ["save_recipients_file"]
+
+[[permission]]
+identifier = "deny-save-recipients-file"
+description = "Denies the save_recipients_file command without any pre-configured scope."
+commands.deny = ["save_recipients_file"]

@@ -8,8 +8,8 @@ for making Microsoft Word (`.docx`) documents harder for AI tools to read.
 Nothing is ever uploaded. Inkveil makes no network requests: no telemetry, no update
 checks, no remote fonts or scripts.
 
-**Status: early development.** Veil and Seal work from the command line. The desktop
-app is not built yet.
+**Status: early development.** Veil and Seal work from the command line and in the
+desktop app. There are no signed releases yet: build from source (see below).
 
 ## The two modes
 
@@ -31,7 +31,20 @@ of one or more recipients.
   exists in a temporary file; Inkveil overwrites and deletes it afterwards, but
   secure deletion is best-effort, especially on SSDs.
 
-#### Using Seal
+#### Using the desktop app
+
+- **Keys:** make a key (optionally protected with a passphrase) or add an existing
+  age key file, and make or add recipients files. Share your public key with
+  **Save as file…**.
+- **Seal:** choose a file, then a recipients file or a passphrase.
+- **Open:** choose a `.sealed` file to read it in a read-only viewer, edit it in
+  Word (it is resealed when you click **Done**), or save a decrypted copy.
+- **Veil:** choose a `.docx` and save a veiled copy.
+
+You can also drop a file on the window. The app remembers which key and recipients
+files you added, but never keys, passphrases or documents.
+
+#### Using Seal from the command line
 
 Seal with a passphrase (asked for twice):
 
@@ -134,8 +147,10 @@ npm ci
 npm run tauri build
 ```
 
-Installers end up under `target/release/bundle/`. For development, run
-`npm run tauri dev` from `app/`.
+Installers end up under `target/release/bundle/`. Without installers,
+`npm run build` in `app/` followed by `cargo build --release -p inkveil-app` gives
+`target/release/inkveil-app`. For development with live reload, run `npm run app:dev`
+from `app/`.
 
 ### Checks
 

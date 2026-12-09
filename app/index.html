@@ -6,12 +6,213 @@
     <title>Inkveil</title>
   </head>
   <body>
-    <main id="app">
-      <h1 id="app-name">Inkveil</h1>
-      <p class="tagline">Protect Word documents from AI access. Everything stays on this computer.</p>
-      <p class="status">Scaffold build. Seal and Veil arrive in later phases.</p>
-      <p class="version" id="version"></p>
-    </main>
+    <div class="layout">
+      <nav class="sidebar" aria-label="Sections">
+        <div class="brand">
+          <span id="app-name">Inkveil</span>
+          <span class="version" id="version"></span>
+        </div>
+        <button class="tab" data-tab="open" aria-current="page">Open</button>
+        <button class="tab" data-tab="seal">Seal</button>
+        <button class="tab" data-tab="veil">Veil</button>
+        <button class="tab" data-tab="keys">Keys</button>
+        <p class="offline">Works offline. Nothing leaves this computer.</p>
+      </nav>
+
+      <main>
+        <!-- Open: view, edit or unseal a sealed file -->
+        <section id="tab-open" class="panel">
+          <h1>Open a sealed file</h1>
+          <p class="lead">Read, edit or decrypt a <code>.sealed</code> file. You can also open a plain .docx to read it.</p>
+          <details class="limits" open>
+            <summary>What this protects against</summary>
+            <div class="limits-cols">
+              <div>
+                <h3>Protects</h3>
+                <ul>
+              <li>Reading here keeps the decrypted text in memory instead of writing it to disk.</li>
+              <li>Editing uses a private temporary copy that is wiped and resealed when you finish.</li>
+                </ul>
+              </div>
+              <div>
+                <h3>Does not protect</h3>
+                <ul>
+              <li>The viewer blocks selecting and copying, but cannot stop screenshots, screen recording or photos of the screen.</li>
+              <li>A decrypted copy you save is an ordinary, unprotected file.</li>
+              <li>Wiping the temporary copy is best effort: backups, snapshots or Word's own recovery files may keep copies.</li>
+                </ul>
+              </div>
+            </div>
+          </details>
+          <div class="file-row">
+            <button id="open-pick">Choose file…</button>
+            <span class="file-name" id="open-file">or drop a file on this window</span>
+          </div>
+          <div id="open-unlock" hidden></div>
+          <div class="actions" id="open-actions" hidden>
+            <button id="open-view" class="primary">Read</button>
+            <button id="open-edit">Edit…</button>
+            <button id="open-unseal">Save decrypted copy…</button>
+          </div>
+          <div id="open-reseal" hidden>
+            <h2>Who can open it after editing?</h2>
+            <p class="hint">age does not record who a file is sealed to. Choose the same recipients as before, including yourself.</p>
+            <div id="open-reseal-list"></div>
+            <div class="actions">
+              <button id="open-edit-go" class="primary">Start editing</button>
+              <button id="open-edit-cancel">Cancel</button>
+            </div>
+          </div>
+          <div id="open-editing" hidden>
+            <h2>Editing</h2>
+            <p>The document is open in your word processor. Save it, close it, then come back here.</p>
+            <p class="hint" id="open-editing-status"></p>
+            <div class="actions">
+              <button id="open-edit-done" class="primary">Done: reseal</button>
+              <button id="open-edit-discard" class="danger">Discard changes</button>
+            </div>
+          </div>
+          <div id="viewer" class="viewer" hidden></div>
+        </section>
+
+        <!-- Seal -->
+        <section id="tab-seal" class="panel" hidden>
+          <h1>Seal</h1>
+          <p class="lead">Encrypt a file so only people with the passphrase or a matching key can open it. The original is not changed.</p>
+          <details class="limits" open>
+            <summary>What this protects against</summary>
+            <div class="limits-cols">
+              <div>
+                <h3>Protects</h3>
+                <ul>
+              <li>Anyone who gets the sealed file without the passphrase or a key: people, cloud drives, email scanners and AI tools.</li>
+              <li>Changes to the sealed file: tampering is detected when it is opened.</li>
+                </ul>
+              </div>
+              <div>
+                <h3>Does not protect</h3>
+                <ul>
+              <li>Anyone who can open it can read, copy, screenshot or forward the contents.</li>
+              <li>A short or guessable passphrase can be guessed.</li>
+              <li>It does not hide that the file exists, its name or roughly its size.</li>
+              <li>The original unsealed file stays as it was: delete it yourself if you no longer need it.</li>
+                </ul>
+              </div>
+            </div>
+          </details>
+          <div class="file-row">
+            <button id="seal-pick">Choose file…</button>
+            <span class="file-name" id="seal-file">or drop a file on this window</span>
+          </div>
+          <fieldset>
+            <legend>Seal with</legend>
+            <label><input type="radio" name="seal-mode" value="keys" checked /> Keys (recipients)</label>
+            <label><input type="radio" name="seal-mode" value="passphrase" /> A passphrase</label>
+          </fieldset>
+          <div id="seal-keys">
+            <div id="seal-recipients"></div>
+            <p class="hint">Add recipients files on the Keys tab.</p>
+          </div>
+          <div id="seal-pass" hidden>
+            <label>Passphrase <input type="password" id="seal-pass1" autocomplete="off" /></label>
+            <label>Again <input type="password" id="seal-pass2" autocomplete="off" /></label>
+            <p class="hint">Use a long passphrase. If you forget it, the file cannot be recovered.</p>
+          </div>
+          <label class="check"><input type="checkbox" id="seal-armor" /> Text format (for pasting into email)</label>
+          <div class="actions"><button id="seal-go" class="primary" disabled>Seal…</button></div>
+        </section>
+
+        <!-- Veil -->
+        <section id="tab-veil" class="panel" hidden>
+          <h1>Veil</h1>
+          <p class="lead">Make a copy that looks normal in Word but reads as gibberish to most text extractors and AI tools. This is friction, not encryption.</p>
+          <details class="limits" open>
+            <summary>What this protects against</summary>
+            <div class="limits-cols">
+              <div>
+                <h3>Protects</h3>
+                <ul>
+              <li>Tools that read the file's text directly, such as many AI assistants, search indexers and copy-paste, see gibberish.</li>
+                </ul>
+              </div>
+              <div>
+                <h3>Does not protect</h3>
+                <ul>
+              <li>OCR, screenshots or printing: the page looks normal, so its picture can be read.</li>
+              <li>Someone who reverses the font embedded in the copy can recover the text.</li>
+              <li>Equations, charts, images, alt text and some fields are left readable.</li>
+              <li>Use Seal when the content must stay secret.</li>
+                </ul>
+              </div>
+            </div>
+          </details>
+          <div class="file-row">
+            <button id="veil-pick">Choose .docx…</button>
+            <span class="file-name" id="veil-file">or drop a file on this window</span>
+          </div>
+          <fieldset>
+            <legend>Options</legend>
+            <label>Font
+              <select id="veil-font">
+                <option value="auto">Match the document</option>
+                <option value="sans">Sans serif</option>
+                <option value="serif">Serif</option>
+              </select>
+            </label>
+            <label class="check"><input type="checkbox" id="veil-shuffle" /> Compatibility mode: shuffle the document's own letters (for viewers that show boxes instead of text; cannot be veiled again later)</label>
+            <label class="check"><input type="checkbox" id="veil-noise" /> Add invisible zero-width characters</label>
+            <label class="check"><input type="checkbox" id="veil-notice" /> Add a visible "not licensed for AI processing" notice to the footer</label>
+            <label class="check"><input type="checkbox" id="veil-meta" /> Keep document properties (author, title…)</label>
+          </fieldset>
+          <div class="actions"><button id="veil-go" class="primary" disabled>Veil…</button></div>
+          <div id="veil-report" hidden></div>
+        </section>
+
+        <!-- Keys -->
+        <section id="tab-keys" class="panel" hidden>
+          <h1>Keys</h1>
+          <h2>Your private keys</h2>
+          <p class="hint">Used to open files sealed to you. Keep them private and backed up.</p>
+          <ul id="keys-list" class="list"></ul>
+          <div class="actions">
+            <button id="keys-new" class="primary">New key…</button>
+            <button id="keys-add">Add existing key file…</button>
+          </div>
+          <h2>Recipients files</h2>
+          <p class="hint">Lists of public keys to seal to: one per line. Include your own public key so you can open what you seal.</p>
+          <ul id="recips-list" class="list"></ul>
+          <div class="actions">
+            <button id="recips-new">New recipients file…</button>
+            <button id="recips-add">Add existing file…</button>
+          </div>
+          <div id="recips-editor" hidden>
+            <label>Public keys, one per line
+              <textarea id="recips-text" rows="6" spellcheck="false"></textarea>
+            </label>
+            <div class="actions">
+              <button id="recips-save" class="primary">Save…</button>
+              <button id="recips-cancel">Cancel</button>
+            </div>
+          </div>
+        </section>
+
+        <div id="toast" role="status" aria-live="polite" hidden></div>
+      </main>
+    </div>
+
+    <dialog id="secret-dialog">
+      <form method="dialog">
+        <p id="secret-label"></p>
+        <input type="password" id="secret-input" autocomplete="off" />
+        <input type="password" id="secret-confirm" autocomplete="off" placeholder="Again" hidden />
+        <p class="error" id="secret-error"></p>
+        <menu>
+          <button value="cancel" type="button" id="secret-cancel">Cancel</button>
+          <button value="ok" class="primary" id="secret-ok">OK</button>
+        </menu>
+      </form>
+    </dialog>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

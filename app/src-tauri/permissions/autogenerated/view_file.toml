@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-view-file"
+description = "Enables the view_file command without any pre-configured scope."
+commands.allow = ["view_file"]
+
+[[permission]]
+identifier = "deny-view-file"
+description = "Denies the view_file command without any pre-configured scope."
+commands.deny = ["view_file"]
