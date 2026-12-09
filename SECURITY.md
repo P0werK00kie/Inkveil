@@ -1,0 +1,74 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Please report vulnerabilities privately through GitHub's
+**Security → Report a vulnerability** form on this repository, not in a public issue.
+Include steps to reproduce and the version or commit you tested. We aim to
+acknowledge reports within a week.
+
+Inkveil is pre-release software. Only the latest commit on `main` is supported.
+
+## Threat model
+
+### What Inkveil is for
+
+Keeping the contents of Word documents away from AI tools and automated readers that
+get hold of the file: cloud-drive assistants, search indexers, email scanners, and
+people pasting or uploading the file into a chatbot.
+
+### Assets
+
+- The text and metadata of the user's documents.
+- The user's age private keys (identities) and passphrases.
+
+### Trust assumptions
+
+- The user's own computer, operating system and Inkveil binary are not compromised.
+  Malware running as the user can read documents and keys; Inkveil cannot stop it.
+- Inkveil is built from this repository. Release builds are currently **unsigned**;
+  verify `SHA256SUMS` against the release page.
+- The `age` crate and the operating system's random-number generator are sound.
+  Inkveil implements no cryptography of its own.
+
+### Seal (age encryption)
+
+| Adversary | Protected? |
+| --- | --- |
+| Someone, or an AI service, holding only the `.sealed` file | Yes: confidentiality and integrity come from age. Tampering is detected on decryption. |
+| A weak passphrase under offline guessing | Partly: age uses scrypt, but a guessable passphrase can still be guessed. |
+| A recipient who can decrypt | No: they can read, copy, screenshot or forward the plaintext. |
+| Forensic recovery of the temporary plaintext used while editing | Best-effort only. The temp file is overwritten and deleted, but SSD wear-levelling, filesystem journals, snapshots, backups, swap and the editing app's own autosave/recovery files may keep copies. |
+| Screenshots or screen recording of the read-only viewer | No. The viewer disables text selection and copy, which is friction only. |
+
+Sensitive buffers are zeroed after use (`zeroize`), which narrows but does not
+eliminate exposure in memory.
+
+### Veil (cipher font)
+
+Veil is **obfuscation, not encryption**. The key (the character mapping) is inside the
+embedded font, because Word needs it to draw the text.
+
+| Adversary | Protected? |
+| --- | --- |
+| Tools that extract text from the XML (python-docx, indexers, AI assistants, copy-paste) | Yes, they see substituted characters. |
+| OCR, or a vision model reading a screenshot or rendered PDF | No. |
+| Someone who extracts the embedded font and inverts its cmap | No. This is straightforward for a motivated person. |
+| Frequency analysis of the substituted text | No: each document uses one fixed substitution, so long documents leak statistics. |
+| Document metadata (title, subject, keywords, description) | Cleared by default. |
+
+The mapping is never written anywhere except inside the generated font. Veil does not
+touch the original file.
+
+### Offline guarantee
+
+Inkveil makes no network connections. The GUI is built with Tauri v2, granted only the
+permissions it needs (no HTTP permissions), with a strict Content Security Policy and
+all frontend assets bundled. A bug that causes any network access is a security bug;
+please report it.
+
+### Out of scope
+
+- Compromised operating systems, malicious browser or Word add-ins, keyloggers.
+- Physical access to an unlocked machine.
+- Anyone with legitimate access to the plaintext choosing to share it.
