@@ -148,11 +148,14 @@ cargo test --workspace
 `--workspace` includes the GUI crate, which needs the frontend built first
 (`npm ci && npm run build` in `app/`).
 
-Two more checks are not part of `cargo test`:
+More checks that are not part of `cargo test`:
 
 - `tools/check_libreoffice.sh` veils every sample, renders it with headless
   LibreOffice and checks the PDF (needs LibreOffice and poppler-utils). CI runs it
   as an optional job.
+- `tools/check_age_interop.sh` checks that sealed files and key files work with the
+  reference `age` and `age-keygen` tools in both directions (needs them on `PATH`).
+  CI runs it as an optional job.
 - Desktop Word is checked by hand: see
   [docs/manual-word-check.md](docs/manual-word-check.md).
 
@@ -164,7 +167,7 @@ crates/cli    `inkveil` command-line tool (clap)
 app/          Tauri v2 desktop app; vanilla TypeScript + Vite frontend
 fonts/        Bundled OFL fonts and their licenses
 testdata/     Sample .docx files used by the tests
-tools/        Test-data generator and the LibreOffice check
+tools/        Test-data generator, the LibreOffice check and the age interop check
 docs/         Manual test procedures
 ```
 
