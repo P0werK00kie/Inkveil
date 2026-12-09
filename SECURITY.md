@@ -35,11 +35,15 @@ people pasting or uploading the file into a chatbot.
 
 | Adversary | Protected? |
 | --- | --- |
-| Someone, or an AI service, holding only the `.sealed` file | Yes: confidentiality and integrity come from age. Tampering is detected on decryption. |
+| Someone, or an AI service, holding only the `.sealed` file | Yes: confidentiality and integrity come from age. Tampering and truncation are detected on decryption. They can see that the file is sealed and roughly how big it is, but not who it is sealed to. |
+| Someone who records sealed files now and decrypts them with a future quantum computer | New keys from `inkveil keygen` are post-quantum hybrid keys (ML-KEM-768 + X25519), designed to resist this. Files sealed to classic X25519 keys (`age1...`) are not. |
 | A weak passphrase under offline guessing | Partly: age uses scrypt, but a guessable passphrase can still be guessed. |
 | A recipient who can decrypt | No: they can read, copy, screenshot or forward the plaintext. |
-| Forensic recovery of the temporary plaintext used while editing | Best-effort only. The temp file is overwritten and deleted, but SSD wear-levelling, filesystem journals, snapshots, backups, swap and the editing app's own autosave/recovery files may keep copies. |
-| Screenshots or screen recording of the read-only viewer | No. The viewer disables text selection and copy, which is friction only. |
+| Other users on the same computer while a document is open for editing | Yes on macOS and Linux: the temporary copy sits in a new directory only its owner can open. On Windows it relies on the per-user temp folder's permissions. |
+| Forensic recovery of the temporary plaintext used while editing | Best-effort only. Every file in the temporary directory (including the editor's lock and temp files) is overwritten with zeros and deleted, but SSD wear-levelling, filesystem journals, snapshots, backups, swap and the editing app's own autosave/recovery files may keep copies. |
+| A plaintext copy made with `inkveil unseal` | No. It is an ordinary file; delete it yourself. |
+| Theft of a private key file | Only if it was protected with a passphrase (`keygen --protect`). Unprotected key files are plain text, readable by their owner only on macOS and Linux. |
+| Screenshots or screen recording of the read-only viewer | No. The CLI `view` prints plaintext to the terminal, which may keep it in its scrollback. The GUI viewer (Phase 3) will disable selection and copy, which is friction only. |
 
 Sensitive buffers are zeroed after use (`zeroize`), which narrows but does not
 eliminate exposure in memory.

@@ -8,9 +8,8 @@ for making Microsoft Word (`.docx`) documents harder for AI tools to read.
 Nothing is ever uploaded. Inkveil makes no network requests: no telemetry, no update
 checks, no remote fonts or scripts.
 
-**Status: early development.** Veil works from the command line (Phase 1). Seal and
-the desktop app are not built yet; the Seal description below says what it is
-designed to do.
+**Status: early development.** Veil and Seal work from the command line. The desktop
+app is not built yet.
 
 ## The two modes
 
@@ -31,6 +30,41 @@ of one or more recipients.
   it into any tool. While a document is unsealed for editing, a plaintext copy
   exists in a temporary file; Inkveil overwrites and deletes it afterwards, but
   secure deletion is best-effort, especially on SSDs.
+
+#### Using Seal
+
+Seal with a passphrase (asked for twice):
+
+```bash
+inkveil seal report.docx               # writes report.docx.sealed
+inkveil unseal report.docx.sealed      # writes report.docx
+```
+
+Or with keys. Each person makes a key pair once and shares the public key:
+
+```bash
+inkveil keygen -o ~/inkveil-key.txt --protect   # prints your public key
+```
+
+Put everyone's public keys in a recipients file (one per line, `#` comments), then:
+
+```bash
+inkveil seal report.docx -R team.txt
+inkveil unseal report.docx.sealed -i ~/inkveil-key.txt
+inkveil view report.docx.sealed -i ~/inkveil-key.txt    # read without writing plaintext to disk
+inkveil edit report.docx.sealed -i ~/inkveil-key.txt -R team.txt
+```
+
+`edit` unseals to a private temporary folder, opens the document in your default
+app, and reseals it when you press Enter after saving and closing it. age does not
+record who a file is sealed to, so `edit` needs the recipients again; it refuses to
+reseal without your own key among them.
+
+Keys from `inkveil keygen` are post-quantum hybrid keys (`age1pq1...`, about 2,000
+characters, so share them as a file). Existing X25519 age keys (`age1...`) also
+work, but the two kinds cannot be mixed in one file. Sealed files and key files are
+standard age files: `age -d -i key.txt report.docx.sealed > report.docx` opens them
+too (post-quantum keys need a version of age that supports them).
 
 ### Veil: AI friction
 
