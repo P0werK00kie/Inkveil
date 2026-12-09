@@ -1,12 +1,14 @@
 //! `inkveil` command-line interface.
 
+mod seal_cmd;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use inkveil_core::branding;
 use inkveil_core::veil::{self, FontChoice, SubstituteRange, VeilOptions, VeilStatus};
-use inkveil_core::{branding, Error};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -77,12 +79,23 @@ enum Command {
         /// The .docx file to inspect.
         input: PathBuf,
     },
-    /// Encrypt a file into `<file>.sealed` (age format).
-    Seal { input: PathBuf },
-    /// Decrypt a `.sealed` file.
-    Unseal { input: PathBuf },
-    /// Generate a new age identity.
-    Keygen,
+    /// Encrypt a file into `<file>.sealed` (age format). With no -r/-R,
+    /// asks for a passphrase.
+    Seal(seal_cmd::SealArgs),
+    /// Decrypt a `.sealed` file to a plaintext copy.
+    Unseal(seal_cmd::UnsealArgs),
+    /// Unseal to a private temporary copy, open it, and reseal it when you
+    /// are done.
+    Edit(seal_cmd::EditArgs),
+    /// Show a sealed (or plain) .docx as text, without writing it to disk.
+    View(seal_cmd::ViewArgs),
+    /// Generate a new post-quantum key pair.
+    Keygen(seal_cmd::KeygenArgs),
+    /// Print the public key(s) of a private key file.
+    Pubkey {
+        /// The private key file.
+        key_file: PathBuf,
+    },
 }
 
 fn parse_hex(s: &str) -> Result<u32, String> {
@@ -185,9 +198,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
         Command::Veil(args) => veil_cmd(args),
         Command::Inspect { input } => inspect_cmd(input),
-        Command::Seal { .. } => Err(Error::NotImplemented("seal").into()),
-        Command::Unseal { .. } => Err(Error::NotImplemented("unseal").into()),
-        Command::Keygen => Err(Error::NotImplemented("keygen").into()),
+        Command::Seal(args) => seal_cmd::seal_cmd(args),
+        Command::Unseal(args) => seal_cmd::unseal_cmd(args),
+        Command::Edit(args) => seal_cmd::edit_cmd(args),
+        Command::View(args) => seal_cmd::view_cmd(args),
+        Command::Keygen(args) => seal_cmd::keygen_cmd(args),
+        Command::Pubkey { key_file } => seal_cmd::pubkey_cmd(&key_file),
     }
 }
 
