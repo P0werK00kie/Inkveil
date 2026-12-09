@@ -26,8 +26,12 @@ people pasting or uploading the file into a chatbot.
 
 - The user's own computer, operating system and Inkveil binary are not compromised.
   Malware running as the user can read documents and keys; Inkveil cannot stop it.
-- Inkveil is built from this repository. Release builds are currently **unsigned**;
-  verify `SHA256SUMS` against the release page.
+- Inkveil is built from this repository by GitHub Actions
+  (`.github/workflows/release.yml`). Release builds are currently **unsigned**, so
+  your operating system cannot confirm who built them; verify your download
+  against `SHA256SUMS` on the release page. A checksum catches corrupted downloads and
+  files swapped on a mirror, but not a tampered release: anyone who can change the
+  release page can change `SHA256SUMS` too. Code signing (planned) addresses that.
 - The `age` crate and the operating system's random-number generator are sound.
   Inkveil implements no cryptography of its own.
 
