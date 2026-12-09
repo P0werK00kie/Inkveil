@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-seal-file"
+description = "Enables the seal_file command without any pre-configured scope."
+commands.allow = ["seal_file"]
+
+[[permission]]
+identifier = "deny-seal-file"
+description = "Denies the seal_file command without any pre-configured scope."
+commands.deny = ["seal_file"]
