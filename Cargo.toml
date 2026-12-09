@@ -8,21 +8,26 @@ default-members = ["crates/core", "crates/cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.87"
 license = "GPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
 inkveil-core = { path = "crates/core" }
 anyhow = "1"
+# age: no plugins (they run external programs) and no SSH keys. `legacy`
+# keeps encryption to existing X25519 (age1...) keys.
+age = { version = "0.13", default-features = false, features = ["armor", "legacy"] }
 clap = { version = "4", features = ["derive"] }
 thiserror = "2"
 getrandom = "0.4"
 quick-xml = "0.42"
+rpassword = "7"
 read-fonts = "0.47"
 skera = "0.10"
 skrifa = "0.50"
 tempfile = "3"
+zeroize = "1"
 write-fonts = { version = "0.56", features = ["read"] }
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 

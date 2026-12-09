@@ -86,3 +86,24 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libreoffice-writer poppler-utils
       - run: tools/check_libreoffice.sh
+
+  # Optional: check that sealed files and key files work with the reference
+  # age tools in both directions. Installs age from source in CI only; the
+  # app itself never downloads anything.
+  age-interop:
+    name: interoperability with the age tools (optional)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Install age
+        run: |
+          go install filippo.io/age/cmd/age@latest filippo.io/age/cmd/age-keygen@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: tools/check_age_interop.sh
